@@ -9,7 +9,8 @@ import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import Paper from "@mui/material/Paper";
-import { Button, Pagination, Typography } from "@mui/material";
+import { Box, IconButton, Pagination, Tooltip, Typography } from "@mui/material";
+import PersonOutlineOutlinedIcon from "@mui/icons-material/PersonOutlineOutlined";
 import { ToastContainer } from "react-toastify";
 import DeleteConfirmationById from "@/components/UIElements/Modal/DeleteConfirmationById";
 import { Search, StyledInputBase } from "@/styles/main/search-styles";
@@ -84,15 +85,26 @@ export default function HotelReservationGuestList() {
                       <TableCell>{item.isActive ? "Yes" : "No"}</TableCell>
                       <TableCell>{formatDate(item.createdOn)}</TableCell>
                       <TableCell align="right">
-                        <Button size="small" component={Link} href={`/hotel-reservation/guests/view/?id=${item.id}`}>Profile</Button>
-                        {update ? <EditGuest item={item} fetchItems={fetchList} /> : null}
-                        {remove ? (
-                          <DeleteConfirmationById
-                            id={item.id}
-                            controller="HotelReservationGuestProfile/DeleteGuest"
-                            fetchItems={fetchList}
-                          />
-                        ) : null}
+                        <Box component="span" sx={{ display: "inline-flex", alignItems: "center", justifyContent: "flex-end", gap: 0.25 }}>
+                          <Tooltip title="Guest profile">
+                            <IconButton
+                              size="small"
+                              component={Link}
+                              href={`/hotel-reservation/guests/view/?id=${item.id}`}
+                              aria-label="Guest profile"
+                            >
+                              <PersonOutlineOutlinedIcon color="primary" fontSize="inherit" />
+                            </IconButton>
+                          </Tooltip>
+                          {update ? <EditGuest item={item} fetchItems={fetchList} /> : null}
+                          {remove ? (
+                            <DeleteConfirmationById
+                              id={item.id}
+                              controller="HotelReservationGuestProfile/DeleteGuest"
+                              fetchItems={fetchList}
+                            />
+                          ) : null}
+                        </Box>
                       </TableCell>
                     </TableRow>
                   ))

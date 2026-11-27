@@ -58,7 +58,7 @@ function formatWall(value) {
   if (!y || !m || !d) return String(value);
   const dt = new Date(y, m - 1, d, hh, mm, 0, 0);
   const day = dt.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-  const time = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+  const time = dt.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit", hour12: true });
   return `${day} ${time}`;
 }
 

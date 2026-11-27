@@ -20,6 +20,10 @@ const style = {
   p: 2,
   maxHeight: "90vh",
   overflow: "auto",
+  "& .MuiInputLabel-root.MuiInputLabel-shrink": {
+    bgcolor: "background.paper",
+    px: 0.75,
+  },
 };
 
 const schema = Yup.object({

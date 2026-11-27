@@ -23,6 +23,10 @@ const style = {
   boxShadow: 24,
   p: 2,
   maxHeight: "90vh",
+  "& .MuiInputLabel-root.MuiInputLabel-shrink": {
+    bgcolor: "background.paper",
+    px: 0.75,
+  },
   overflow: "auto",
 };
 
@@ -152,6 +156,7 @@ export default function EditPhysicalRoom({ item, fetchItems, roomTypeOptions, pr
                     label="Property"
                     value={detail.propertyName || `Property #${detail.propertyId}`}
                     disabled
+                    InputLabelProps={{ shrink: true }}
                     sx={{ mb: 1 }}
                   />
                 ) : null}

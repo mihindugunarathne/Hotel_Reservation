@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import {
   Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle,
-  FormControl, FormControlLabel, IconButton, InputLabel, MenuItem, Select, Table, TableBody,
+  FormControlLabel, IconButton, MenuItem, Table, TableBody,
   TableCell, TableHead, TableRow, TextField, Typography,
 } from "@mui/material";
 import EditIcon from "@mui/icons-material/Edit";
@@ -160,51 +160,79 @@ export default function PropertyUnitsTab({ propertyId, canEdit, refreshToken }) 
           ) : null}
         </TableBody>
       </Table>
-      <Dialog open={dialogOpen} onClose={() => setDialogOpen(false)} maxWidth="sm" fullWidth>
+      <Dialog
+        open={dialogOpen}
+        onClose={() => setDialogOpen(false)}
+        maxWidth="sm"
+        fullWidth
+        PaperProps={{ sx: { overflow: "visible" } }}
+      >
         <DialogTitle>{form.Id ? "Edit accommodation unit" : "New accommodation unit"}</DialogTitle>
-        <DialogContent sx={{ display: "flex", flexDirection: "column", gap: 2, pt: 1 }}>
-          <TextField label="Name" value={form.Name} onChange={(e) => setForm((f) => ({ ...f, Name: e.target.value }))} fullWidth />
-          <FormControl fullWidth size="small">
-            <InputLabel id="acc-type-label" shrink>Accommodation type</InputLabel>
-            <Select
-              labelId="acc-type-label"
-              label="Accommodation type"
-              value={form.PropertyTypeId}
-              onChange={(e) => setForm((f) => ({ ...f, PropertyTypeId: e.target.value }))}
-              displayEmpty
-            >
-              <MenuItem value=""><em>Select type</em></MenuItem>
-              {typeOptions().map((t) => (
-                <MenuItem key={t.id} value={String(t.id)} disabled={t.isActive === false && String(t.id) !== form.PropertyTypeId}>
-                  {t.name}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-          <TextField label="Code" value={form.Code} onChange={(e) => setForm((f) => ({ ...f, Code: e.target.value }))} fullWidth />
+        <DialogContent
+          sx={{
+            display: "flex",
+            flexDirection: "column",
+            gap: 2,
+            pt: 2.5,
+            overflow: "visible",
+            "& .MuiInputLabel-root.MuiInputLabel-shrink": {
+              bgcolor: "background.paper",
+              px: 0.75,
+            },
+          }}
+        >
+          <TextField
+            label="Name"
+            value={form.Name}
+            onChange={(e) => setForm((f) => ({ ...f, Name: e.target.value }))}
+            fullWidth
+            autoComplete="off"
+          />
+          <TextField
+            select
+            fullWidth
+            label="Accommodation type"
+            value={form.PropertyTypeId}
+            onChange={(e) => setForm((f) => ({ ...f, PropertyTypeId: e.target.value }))}
+            InputLabelProps={{ shrink: true }}
+            autoComplete="off"
+            inputProps={{ id: "property-unit-accommodation-type", "aria-required": true }}
+          >
+            {typeOptions().map((t) => (
+              <MenuItem key={t.id} value={String(t.id)} disabled={t.isActive === false && String(t.id) !== form.PropertyTypeId}>
+                {t.name}
+              </MenuItem>
+            ))}
+          </TextField>
+          <TextField label="Code" value={form.Code} onChange={(e) => setForm((f) => ({ ...f, Code: e.target.value }))} fullWidth autoComplete="off" />
           <TextField label="Description" multiline minRows={2} value={form.Description} onChange={(e) => setForm((f) => ({ ...f, Description: e.target.value }))} fullWidth />
           <TextField label="Display order" type="number" value={form.DisplayOrder} onChange={(e) => setForm((f) => ({ ...f, DisplayOrder: e.target.value }))} fullWidth />
-          <FormControl fullWidth>
-            <InputLabel shrink>Unit amenities</InputLabel>
-            <Select
-              multiple
-              label="Unit amenities"
-              value={form.AmenityIds}
-              onChange={(e) => setForm((f) => ({ ...f, AmenityIds: e.target.value }))}
-              renderValue={(selected) => (
-                <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
-                  {selected.map((id) => {
-                    const row = amenities.find((a) => a.id === id);
-                    return <Chip key={id} size="small" label={row ? amenityOptionLabel(row) : id} />;
-                  })}
-                </Box>
-              )}
-            >
-              {amenities.map((a) => (
-                <MenuItem key={a.id} value={a.id}>{amenityOptionLabel(a)}</MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+          <TextField
+            select
+            fullWidth
+            label="Unit amenities"
+            value={form.AmenityIds}
+            onChange={(e) => setForm((f) => ({ ...f, AmenityIds: e.target.value }))}
+            InputLabelProps={{ shrink: true }}
+            SelectProps={{
+              multiple: true,
+              renderValue: (selected) => {
+                if (!selected?.length) return "\u00a0";
+                return (
+                  <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
+                    {selected.map((id) => {
+                      const row = amenities.find((a) => a.id === id);
+                      return <Chip key={id} size="small" label={row ? amenityOptionLabel(row) : id} />;
+                    })}
+                  </Box>
+                );
+              },
+            }}
+          >
+            {amenities.map((a) => (
+              <MenuItem key={a.id} value={a.id}>{amenityOptionLabel(a)}</MenuItem>
+            ))}
+          </TextField>
           <FormControlLabel control={<Checkbox checked={form.IsActive} onChange={(e) => setForm((f) => ({ ...f, IsActive: e.target.checked }))} />} label="Active" />
         </DialogContent>
         <DialogActions>

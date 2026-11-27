@@ -4,6 +4,7 @@ import Link from "next/link";
 import styles from "@/styles/PageTitle.module.css";
 import {
   Alert,
+  Avatar,
   Box,
   Button,
   Chip,
@@ -16,15 +17,18 @@ import {
   FormControlLabel,
   Grid,
   IconButton,
+  LinearProgress,
   Menu,
   MenuItem,
   Paper,
   Select,
+  Stack,
   Tab,
   Tabs,
   Table,
   TableBody,
   TableCell,
+  TableContainer,
   TableHead,
   TableRow,
   TextField,
@@ -32,6 +36,7 @@ import {
   Checkbox,
 } from "@mui/material";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
+import CalendarTodayOutlinedIcon from "@mui/icons-material/CalendarTodayOutlined";
 import { ToastContainer, toast } from "react-toastify";
 import BASE_URL from "Base/api";
 import AccessDenied from "@/components/UIElements/Permission/AccessDenied";
@@ -67,6 +72,36 @@ import CheckOutDialog from "./CheckOutDialog";
 import GuestStayAccessPanel from "@/components/hotel-reservation/GuestStayAccessPanel";
 import { bookingMealSummary, roomMealSummary } from "@/utils/hotel-reservation/mealSummary";
 import IncludedMealsPanel from "@/components/hotel-reservation/IncludedMealsPanel";
+import { panelSx, sectionCardSx } from "@/utils/hotel-reservation/panelSx";
+
+function guestInitials(name) {
+  if (!name) return "?";
+  const parts = String(name).trim().split(/\s+/);
+  if (parts.length >= 2) return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  return parts[0].slice(0, 2).toUpperCase();
+}
+
+function InfoSection({ title, children, sx }) {
+  return (
+    <Paper variant="outlined" sx={{ ...sectionCardSx, ...sx }}>
+      <Typography variant="overline" color="text.secondary" fontWeight={600} sx={{ letterSpacing: 0.6, lineHeight: 1.4 }}>
+        {title}
+      </Typography>
+      <Stack spacing={1.25} sx={{ mt: 1 }}>{children}</Stack>
+    </Paper>
+  );
+}
+
+function InfoRow({ label, children }) {
+  return (
+    <Stack direction="row" justifyContent="space-between" alignItems="flex-start" spacing={2}>
+      <Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0 }}>
+        {label}
+      </Typography>
+      <Box sx={{ textAlign: "right", minWidth: 0 }}>{children}</Box>
+    </Stack>
+  );
+}
 
 function statusColor(status) {
   if (status === BOOKING_STATUS.Confirmed) return "primary";
@@ -293,6 +328,12 @@ export default function HotelReservationBookingWorkspace() {
   };
 
   const balanceDue = Number(data.balanceDue ?? data.BalanceDue ?? 0);
+  const chargesTotal = Number(data.chargesTotal ?? data.ChargesTotal ?? 0);
+  const amountPaid = Number(data.amountPaid ?? data.AmountPaid ?? 0);
+  const paidPct = chargesTotal > 0 ? Math.min(100, (amountPaid / chargesTotal) * 100) : 0;
+  const guestName = data.guestName || data.GuestName || "Guest";
+  const bookingNo = data.bookingNo || data.BookingNo;
+  const guestProfileId = data.guestProfileId ?? data.GuestProfileId;
   const pendingRooms = roomLines.filter((l) => (l.stayStatus ?? l.StayStatus) === ROOM_STAY_STATUS.Pending);
   const canCheckIn =
     status === BOOKING_STATUS.Confirmed
@@ -419,101 +460,118 @@ export default function HotelReservationBookingWorkspace() {
     <>
       <ToastContainer />
       <div className={styles.pageTitle}>
-        <h1>{data.bookingNo || data.BookingNo}</h1>
+        <h1>{guestName}</h1>
         <ul>
           <li><Link href="/hotel-reservation/bookings/">Bookings</Link></li>
-          <li>{data.guestName || data.GuestName}</li>
+          <li>{bookingNo}</li>
         </ul>
       </div>
 
-      <Paper sx={{ p: 2, mb: 2 }}>
-        <Grid container spacing={2} alignItems="flex-start">
-          <Grid item xs={12} md={7}>
-            <Typography variant="overline" color="text.secondary">Guest</Typography>
-            <Typography variant="h5" fontWeight={700} sx={{ lineHeight: 1.2 }}>
-              {data.guestName || data.GuestName}
-            </Typography>
-            {(data.guestProfileId ?? data.GuestProfileId) ? (
-              <Button
-                size="small"
-                sx={{ mt: 0.5, px: 0, minWidth: 0 }}
-                component={Link}
-                href={`/hotel-reservation/guests/view/?id=${data.guestProfileId ?? data.GuestProfileId}`}
-              >
-                Guest profile
-              </Button>
-            ) : null}
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-              {data.propertyName || data.PropertyName} · {BOOKING_KIND_LABEL[bookingKind] || "Booking"}
-            </Typography>
-            {data.roomSummary || data.RoomSummary ? (
-              <Typography variant="body1" fontWeight={600} sx={{ mt: 1 }}>
-                Rooms {data.roomSummary || data.RoomSummary}
+      <Paper sx={{ ...panelSx, mb: 2.5 }}>
+        <Stack
+          direction={{ xs: "column", md: "row" }}
+          justifyContent="space-between"
+          alignItems={{ xs: "stretch", md: "flex-start" }}
+          spacing={2}
+        >
+          <Stack direction="row" spacing={2} alignItems="flex-start" sx={{ flex: 1, minWidth: 0 }}>
+            <Avatar sx={{ width: 56, height: 56, fontWeight: 700, bgcolor: "primary.main" }}>
+              {guestInitials(guestName)}
+            </Avatar>
+            <Box sx={{ minWidth: 0 }}>
+              <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+                <Typography variant="h5" fontWeight={700} sx={{ lineHeight: 1.25 }}>
+                  {guestName}
+                </Typography>
+                <Chip label={bookingNo} size="small" variant="outlined" sx={{ fontFamily: "monospace", fontSize: 12 }} />
+              </Stack>
+              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                {data.propertyName || data.PropertyName} · {BOOKING_KIND_LABEL[bookingKind] || "Booking"}
               </Typography>
-            ) : null}
-            <Typography variant="body1" sx={{ mt: 1 }}>
-              {formatOccupation(data.checkIn ?? data.CheckIn, data.checkOut ?? data.CheckOut, {
-                units,
-                basis,
-                occupationMode: data.occupationMode ?? data.OccupationMode,
-              })}
-            </Typography>
-            {(data.occupationMode ?? data.OccupationMode) === OCCUPATION_MODE.StayPackage ? (
-              <Typography variant="body2" color="text.secondary">
-                {data.packageNameSnapshot || data.PackageNameSnapshot || "Stay package"}
-                {" · "}
-                {STAY_PACKAGE_CHARGING_LABEL[data.chargingTypeSnapshot ?? data.ChargingTypeSnapshot] || "Package"}
-                {" · "}
-                {Number(bookingKind) === BOOKING_KIND.WholeProperty ? "for the whole property" : "per room"}
-                {Number(data.chargingTypeSnapshot ?? data.ChargingTypeSnapshot) === 2
-                  ? " / hour"
-                  : Number(data.chargingTypeSnapshot ?? data.ChargingTypeSnapshot) === 3
-                    ? " / night"
-                    : " / package"}
-                {(data.agreedRate ?? data.AgreedRate) != null ? ` · rate ${money(data.agreedRate ?? data.AgreedRate)}` : ""}
-                {mealSummary.mixed
-                  ? " · Mixed meal plans — see rooms"
-                  : mealSummary.inclusions
-                  ? ` · includes ${mealSummary.inclusions}`
-                  : ""}
-              </Typography>
-            ) : null}
-            {(actualCheckIn || actualCheckOut) ? (
-              <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
-                {actualCheckIn ? `Checked in ${formatDateTime(actualCheckIn)}` : null}
-                {actualCheckIn && actualCheckOut ? " · " : null}
-                {actualCheckOut ? `Checked out ${formatDateTime(actualCheckOut)}` : null}
-              </Typography>
-            ) : null}
-          </Grid>
-          <Grid item xs={12} md={5}>
-            <Box sx={{ display: "flex", flexDirection: "column", alignItems: { xs: "flex-start", md: "flex-end" }, gap: 1 }}>
-              <Box>
-                <Typography variant="caption" color="text.secondary" display="block">Reservation status</Typography>
-                <Chip label={BOOKING_STATUS_LABEL[status] || status} color={statusColor(status)} size="small" />
-              </Box>
-              <Box>
-                <Typography variant="caption" color="text.secondary" display="block">Payment status</Typography>
-                <Chip
-                  label={SETTLEMENT_STATUS_LABEL[settlement] || "Unpaid"}
-                  size="small"
-                  variant="outlined"
-                  color={balanceDue > 0.01 ? "warning" : "success"}
-                />
-              </Box>
-              <Paper variant="outlined" sx={{ p: 1.5, width: "100%", maxWidth: 280 }}>
-                <Box display="flex" justifyContent="space-between"><Typography variant="body2">Total</Typography><Typography variant="body2">{money(data.chargesTotal ?? data.ChargesTotal)}</Typography></Box>
-                <Box display="flex" justifyContent="space-between"><Typography variant="body2">Paid</Typography><Typography variant="body2">{money(data.amountPaid ?? data.AmountPaid)}</Typography></Box>
-                <Divider sx={{ my: 0.75 }} />
-                <Box display="flex" justifyContent="space-between">
-                  <Typography variant="body2" fontWeight={700}>Balance</Typography>
-                  <Typography variant="body2" fontWeight={700}>{money(balanceDue)}</Typography>
-                </Box>
-              </Paper>
+              {data.roomSummary || data.RoomSummary ? (
+                <Typography variant="body2" fontWeight={600} sx={{ mt: 1 }}>
+                  {data.roomSummary || data.RoomSummary}
+                </Typography>
+              ) : null}
+              <Stack direction="row" spacing={0.75} alignItems="center" sx={{ mt: 1 }} flexWrap="wrap">
+                <CalendarTodayOutlinedIcon sx={{ fontSize: 18, color: "text.secondary" }} />
+                <Typography variant="body2" fontWeight={500}>
+                  {formatOccupation(data.checkIn ?? data.CheckIn, data.checkOut ?? data.CheckOut, {
+                    units,
+                    basis,
+                    occupationMode: data.occupationMode ?? data.OccupationMode,
+                  })}
+                </Typography>
+              </Stack>
+              {(data.occupationMode ?? data.OccupationMode) === OCCUPATION_MODE.StayPackage ? (
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
+                  {data.packageNameSnapshot || data.PackageNameSnapshot || "Stay package"}
+                  {" · "}
+                  {STAY_PACKAGE_CHARGING_LABEL[data.chargingTypeSnapshot ?? data.ChargingTypeSnapshot] || "Package"}
+                  {mealSummary.mixed
+                    ? " · Mixed meal plans — see rooms"
+                    : mealSummary.inclusions
+                      ? ` · includes ${mealSummary.inclusions}`
+                      : ""}
+                </Typography>
+              ) : null}
+              {(actualCheckIn || actualCheckOut) ? (
+                <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+                  {actualCheckIn ? `Checked in ${formatDateTime(actualCheckIn)}` : null}
+                  {actualCheckIn && actualCheckOut ? " · " : null}
+                  {actualCheckOut ? `Checked out ${formatDateTime(actualCheckOut)}` : null}
+                </Typography>
+              ) : null}
             </Box>
-          </Grid>
-        </Grid>
-        <Box sx={{ mt: 2, display: "flex", flexWrap: "wrap", gap: 1, alignItems: "center" }}>
+          </Stack>
+
+          <Stack spacing={1.5} alignItems={{ xs: "stretch", md: "flex-end" }} sx={{ width: { xs: "100%", md: "auto" } }}>
+            <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap justifyContent={{ xs: "flex-start", md: "flex-end" }}>
+              <Chip label={BOOKING_STATUS_LABEL[status] || status} color={statusColor(status)} size="small" />
+              <Chip
+                label={SETTLEMENT_STATUS_LABEL[settlement] || "Unpaid"}
+                size="small"
+                variant="outlined"
+                color={balanceDue > 0.01 ? "warning" : "success"}
+              />
+            </Stack>
+            <Paper
+              variant="outlined"
+              sx={{
+                p: 2,
+                width: "100%",
+                minWidth: { md: 280 },
+                maxWidth: { md: 320 },
+                borderRadius: 2,
+                bgcolor: balanceDue > 0.01 ? "#FFFBF5" : "#F6FDF9",
+                borderColor: balanceDue > 0.01 ? "warning.light" : "success.light",
+              }}
+            >
+              <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ mb: 0.5 }}>
+                <Typography variant="caption" color="text.secondary">Balance due</Typography>
+                <Typography variant="h6" fontWeight={700} color={balanceDue > 0.01 ? "warning.dark" : "success.dark"}>
+                  {money(balanceDue)}
+                </Typography>
+              </Stack>
+              <LinearProgress
+                variant="determinate"
+                value={paidPct}
+                color={balanceDue > 0.01 ? "warning" : "success"}
+                sx={{ height: 6, borderRadius: 1, mb: 1.25 }}
+              />
+              <InfoRow label="Total">
+                <Typography variant="body2" fontWeight={500}>{money(chargesTotal)}</Typography>
+              </InfoRow>
+              <InfoRow label="Paid">
+                <Typography variant="body2" fontWeight={500}>{money(amountPaid)}</Typography>
+              </InfoRow>
+            </Paper>
+          </Stack>
+        </Stack>
+
+        <Divider sx={{ my: 2 }} />
+
+        <Stack direction="row" flexWrap="wrap" gap={1} alignItems="center">
           {primaryActions.map((a) => (
             <Button
               key={a.key}
@@ -564,69 +622,117 @@ export default function HotelReservationBookingWorkspace() {
             <MenuItem onClick={() => { setMoreMenuAnchor(null); setTab(1); }}>Charges & payments</MenuItem>
             <MenuItem onClick={() => { setMoreMenuAnchor(null); setTab(3); }}>Activity log</MenuItem>
           </Menu>
-        </Box>
+        </Stack>
       </Paper>
 
-      <Paper sx={{ px: 2 }}>
-        <Tabs value={tab} onChange={(_, v) => setTab(v)} variant="scrollable" scrollButtons="auto">
-          <Tab label="Overview" />
-          <Tab label="Charges & Payments" />
-          <Tab label="Rooms (advanced)" />
-          <Tab label="Notes & Activity" />
+      <Paper sx={{ ...panelSx, p: 0, overflow: "hidden" }}>
+        <Tabs
+          value={tab}
+          onChange={(_, v) => setTab(v)}
+          variant="scrollable"
+          scrollButtons="auto"
+          sx={{ px: 1.5, borderBottom: 1, borderColor: "divider" }}
+        >
+          <Tab label="Overview" sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }} />
+          <Tab label="Charges & payments" sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }} />
+          <Tab label="Rooms (advanced)" sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }} />
+          <Tab label="Notes & activity" sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }} />
         </Tabs>
-        <Box sx={{ py: 2 }}>
+        <Box sx={{ px: 2.5, py: 2.5 }}>
           {tab === 0 && (
-            <Grid container spacing={2}>
+            <Grid container spacing={2.5}>
               <Grid item xs={12} md={6}>
-                <Typography variant="subtitle2" fontWeight={600}>Reference</Typography>
-                <Typography variant="body2">{data.bookingNo || data.BookingNo}</Typography>
-                <Divider sx={{ my: 1.5 }} />
-                <Typography variant="subtitle2" fontWeight={600}>Meal plan</Typography>
-                <Typography variant="body2">{mealSummary.name}</Typography>
-                {!mealSummary.mixed && mealSummary.inclusions ? (
-                  <IncludedMealsPanel snapshot={mealSummary.inclusions} dense title="Included meals" />
-                ) : null}
+                <InfoSection title="Stay details">
+                  <InfoRow label="Reference">
+                    <Typography variant="body2" fontWeight={600} sx={{ fontFamily: "monospace" }}>{bookingNo}</Typography>
+                  </InfoRow>
+                  <InfoRow label="Meal plan">
+                    <Typography variant="body2" fontWeight={500}>{mealSummary.name}</Typography>
+                  </InfoRow>
+                  {!mealSummary.mixed && mealSummary.inclusions ? (
+                    <Box sx={{ mt: 0.5 }}>
+                      <IncludedMealsPanel snapshot={mealSummary.inclusions} dense title="Included meals" />
+                    </Box>
+                  ) : null}
+                </InfoSection>
               </Grid>
               <Grid item xs={12} md={6}>
-                <Typography variant="subtitle2" fontWeight={600}>Guest contact (booking snapshot)</Typography>
-                <Typography variant="body2">{data.guestPhone || data.GuestPhone || "—"}</Typography>
-                <Typography variant="body2">{data.guestEmail || data.GuestEmail || "—"}</Typography>
-                {(data.guestProfileId ?? data.GuestProfileId) ? (
-                  <Button
-                    size="small"
-                    component={Link}
-                    href={`/hotel-reservation/guests/view/?id=${data.guestProfileId ?? data.GuestProfileId}`}
-                    sx={{ mt: 0.5 }}
-                  >
-                    Open guest profile
-                  </Button>
-                ) : null}
-                <Typography variant="body2" sx={{ mt: 1 }}>
-                  Adults {data.adults ?? data.Adults ?? "—"} · Children {data.children ?? data.Children ?? "—"}
-                </Typography>
+                <InfoSection title="Guest contact">
+                  <InfoRow label="Phone">
+                    <Typography variant="body2">{data.guestPhone || data.GuestPhone || "—"}</Typography>
+                  </InfoRow>
+                  <InfoRow label="Email">
+                    <Typography variant="body2" sx={{ wordBreak: "break-word" }}>{data.guestEmail || data.GuestEmail || "—"}</Typography>
+                  </InfoRow>
+                  <InfoRow label="Guests">
+                    <Typography variant="body2">
+                      Adults {data.adults ?? data.Adults ?? "—"} · Children {data.children ?? data.Children ?? "—"}
+                    </Typography>
+                  </InfoRow>
+                  {guestProfileId ? (
+                    <Button
+                      size="small"
+                      component={Link}
+                      href={`/hotel-reservation/guests/view/?id=${guestProfileId}`}
+                      sx={{ alignSelf: "flex-start", mt: 0.5 }}
+                    >
+                      Open guest profile
+                    </Button>
+                  ) : null}
+                </InfoSection>
               </Grid>
               {isRoomStay ? (
                 <Grid item xs={12}>
-                  <Typography variant="subtitle2" fontWeight={600}>Rooms</Typography>
-                  <Typography variant="body2">{data.roomSummary || data.RoomSummary || "—"}</Typography>
-                  {roomLines.map((line) => {
-                    const meal = roomMealSummary(line, data);
-                    return (
-                      <Box key={line.id ?? line.Id} sx={{ mt: 1, mb: 1 }}>
-                        <Typography variant="body2" fontWeight={600}>
-                          {line.physicalRoomNumber ?? line.PhysicalRoomNumber ?? "Unassigned"}
-                          {" · "}{line.roomTypeName ?? line.RoomTypeName}
-                          {" · "}{ROOM_STAY_STATUS_LABEL[line.stayStatus ?? line.StayStatus]}
-                        </Typography>
-                        <Typography variant="body2" color="text.secondary">
-                          {meal.packageName ? `${meal.packageName} · ` : ""}{meal.name}
-                        </Typography>
-                        {meal.inclusions ? (
+                  <InfoSection title="Rooms">
+                    <TableContainer>
+                      <Table size="small" className="dark-table">
+                        <TableHead>
+                          <TableRow>
+                            <TableCell>Room</TableCell>
+                            <TableCell>Type</TableCell>
+                            <TableCell>Meal plan</TableCell>
+                            <TableCell>Status</TableCell>
+                          </TableRow>
+                        </TableHead>
+                        <TableBody>
+                          {roomLines.map((line) => {
+                            const meal = roomMealSummary(line, data);
+                            const stay = line.stayStatus ?? line.StayStatus;
+                            const stayLabel = ROOM_STAY_STATUS_LABEL[stay] || "Pending";
+                            return (
+                              <TableRow key={line.id ?? line.Id}>
+                                <TableCell>{line.physicalRoomNumber ?? line.PhysicalRoomNumber ?? "Unassigned"}</TableCell>
+                                <TableCell>{line.roomTypeName ?? line.RoomTypeName}</TableCell>
+                                <TableCell>
+                                  {meal.packageName ? `${meal.packageName} · ` : ""}
+                                  {meal.name}
+                                </TableCell>
+                                <TableCell>
+                                  <Chip
+                                    size="small"
+                                    label={stayLabel}
+                                    color={stay === ROOM_STAY_STATUS.CheckedIn ? "success" : "default"}
+                                    variant="outlined"
+                                  />
+                                </TableCell>
+                              </TableRow>
+                            );
+                          })}
+                        </TableBody>
+                      </Table>
+                    </TableContainer>
+                    {roomLines.map((line) => {
+                      const meal = roomMealSummary(line, data);
+                      return meal.inclusions ? (
+                        <Box key={`meals-${line.id ?? line.Id}`} sx={{ mt: 1 }}>
+                          <Typography variant="caption" color="text.secondary" display="block" sx={{ mb: 0.5 }}>
+                            {line.physicalRoomNumber ?? line.PhysicalRoomNumber ?? "Room"} — included meals
+                          </Typography>
                           <IncludedMealsPanel snapshot={meal.inclusions} dense title="Included meals" />
-                        ) : null}
-                      </Box>
-                    );
-                  })}
+                        </Box>
+                      ) : null;
+                    })}
+                  </InfoSection>
                   <GuestStayAccessPanel bookingId={id} canManage={update} onRefreshBooking={load} />
                 </Grid>
               ) : (
@@ -634,24 +740,6 @@ export default function HotelReservationBookingWorkspace() {
                   <Alert severity="info">Whole-property booking — the full property is reserved for this stay.</Alert>
                 </Grid>
               )}
-              {!closed && update ? (
-                <Grid item xs={12}>
-                  <Typography variant="subtitle2" fontWeight={600} sx={{ mb: 1 }}>Add extra charge</Typography>
-                  <Grid container spacing={1}>
-                    <Grid item xs={12} md={6}>
-                      <TextField fullWidth size="small" label="Description" value={chargeDesc} onChange={(e) => setChargeDesc(e.target.value)} />
-                    </Grid>
-                    <Grid item xs={12} md={3}>
-                      <TextField fullWidth size="small" type="number" label="Amount" value={chargeAmount} onChange={(e) => setChargeAmount(e.target.value)} />
-                    </Grid>
-                    <Grid item xs={12} md={3} display="flex" alignItems="center">
-                      <Button variant="outlined" onClick={addCharge} disabled={chargeSubmitting || !chargeDesc.trim() || !Number(chargeAmount)}>
-                        {chargeSubmitting ? "Adding…" : "Add charge"}
-                      </Button>
-                    </Grid>
-                  </Grid>
-                </Grid>
-              ) : null}
             </Grid>
           )}
 
@@ -763,11 +851,28 @@ export default function HotelReservationBookingWorkspace() {
 
           {tab === 1 && (
             <>
-              <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 2, mb: 2 }}>
-                <Paper variant="outlined" sx={{ p: 1.5, flex: "1 1 200px" }}>
-                  <Box display="flex" justifyContent="space-between"><Typography variant="body2">Total charges</Typography><Typography variant="body2">{money(data.chargesTotal ?? data.ChargesTotal)}</Typography></Box>
-                  <Box display="flex" justifyContent="space-between"><Typography variant="body2">Paid</Typography><Typography variant="body2">{money(data.amountPaid ?? data.AmountPaid)}</Typography></Box>
-                  <Box display="flex" justifyContent="space-between"><Typography variant="body2" fontWeight={700}>Balance</Typography><Typography variant="body2" fontWeight={700}>{money(balanceDue)}</Typography></Box>
+              <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "stretch", gap: 2, mb: 2.5 }}>
+                <Paper
+                  variant="outlined"
+                  sx={{
+                    p: 2,
+                    flex: "1 1 220px",
+                    borderRadius: 2,
+                    bgcolor: balanceDue > 0.01 ? "#FFFBF5" : "#F6FDF9",
+                    borderColor: balanceDue > 0.01 ? "warning.light" : "success.light",
+                  }}
+                >
+                  <Stack direction="row" justifyContent="space-between" alignItems="baseline" sx={{ mb: 1 }}>
+                    <Typography variant="caption" color="text.secondary">Balance due</Typography>
+                    <Typography variant="h6" fontWeight={700}>{money(balanceDue)}</Typography>
+                  </Stack>
+                  <LinearProgress variant="determinate" value={paidPct} sx={{ height: 6, borderRadius: 1, mb: 1.5 }} />
+                  <InfoRow label="Total charges">
+                    <Typography variant="body2">{money(chargesTotal)}</Typography>
+                  </InfoRow>
+                  <InfoRow label="Paid">
+                    <Typography variant="body2">{money(amountPaid)}</Typography>
+                  </InfoRow>
                 </Paper>
                 {!closed && update && balanceDue > 0.01 ? (
                   <Button
@@ -782,6 +887,30 @@ export default function HotelReservationBookingWorkspace() {
                   </Button>
                 ) : null}
               </Box>
+
+              {!closed && update ? (
+                <Paper variant="outlined" sx={{ ...sectionCardSx, mb: 2.5 }}>
+                  <Typography variant="subtitle2" fontWeight={600} sx={{ mb: 1.5 }}>Add extra charge</Typography>
+                  <Grid container spacing={1.5} alignItems="center">
+                    <Grid item xs={12} md={6}>
+                      <TextField fullWidth size="small" label="Description" value={chargeDesc} onChange={(e) => setChargeDesc(e.target.value)} />
+                    </Grid>
+                    <Grid item xs={12} md={3}>
+                      <TextField fullWidth size="small" type="number" label="Amount" value={chargeAmount} onChange={(e) => setChargeAmount(e.target.value)} />
+                    </Grid>
+                    <Grid item xs={12} md={3}>
+                      <Button
+                        fullWidth
+                        variant="outlined"
+                        onClick={addCharge}
+                        disabled={chargeSubmitting || !chargeDesc.trim() || !Number(chargeAmount)}
+                      >
+                        {chargeSubmitting ? "Adding…" : "Add charge"}
+                      </Button>
+                    </Grid>
+                  </Grid>
+                </Paper>
+              ) : null}
 
               <Typography variant="subtitle2" fontWeight={600} sx={{ mb: 1 }}>Charges</Typography>
               <Table size="small" sx={{ mb: 3 }}>

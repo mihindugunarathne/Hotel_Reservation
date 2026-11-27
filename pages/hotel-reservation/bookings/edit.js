@@ -20,6 +20,7 @@ import {
   FormControlLabel,
   Grid,
   InputLabel,
+  LinearProgress,
   MenuItem,
   Paper,
   Radio,
@@ -79,6 +80,7 @@ import { formatAccommodationUnitOption } from "@/utils/hotel-reservation/formatA
 import { usePhysicalRoomLookups } from "@/utils/hotel-reservation/usePhysicalRoomLookups";
 import IncludedMealsPanel from "@/components/hotel-reservation/IncludedMealsPanel";
 import { buildPackageMealInclusionSnapshot } from "@/utils/hotel-reservation/packageMealInclusionPreview";
+import { panelSx, sectionCardSx } from "@/utils/hotel-reservation/panelSx";
 
 const emptyRoomLine = () => ({
   AccommodationUnitId: BOOKING_ALL_UNITS_VALUE,
@@ -303,17 +305,30 @@ function SectionTitle({ children, action }) {
         alignItems: "center",
         justifyContent: "space-between",
         gap: 1,
-        mb: 2,
-        pb: 1,
-        borderBottom: 1,
-        borderColor: "divider",
+        mb: 1.5,
       }}
     >
-      <Typography variant="subtitle1" fontWeight={700} letterSpacing={0.2}>
+      <Typography variant="subtitle2" fontWeight={700} letterSpacing={0.2}>
         {children}
       </Typography>
       {action || null}
     </Box>
+  );
+}
+
+function FormSection({ title, children, sx }) {
+  return (
+    <Paper variant="outlined" sx={{ ...sectionCardSx, mb: 2.5, ...sx }}>
+      <Typography
+        variant="overline"
+        color="text.secondary"
+        fontWeight={600}
+        sx={{ letterSpacing: 0.6, lineHeight: 1.4, display: "block", mb: 2 }}
+      >
+        {title}
+      </Typography>
+      {children}
+    </Paper>
   );
 }
 
@@ -423,18 +438,24 @@ function BookingSummaryPanel({
     return `${names} · ${roomCount} room${roomCount === 1 ? "" : "s"} × ${nightsLabel(nights) || "—"}`;
   }, [quoteLines.length, form, isRoomStay, isPackage, packageLabel, roomCount, nights, roomTypeNames]);
 
+  const totalNum = total != null ? Number(total) : null;
+  const advancePct = totalNum && totalNum > 0 && advanceOn ? Math.min(100, (advanceNum / totalNum) * 100) : 0;
+
   return (
-    <Paper variant="outlined" sx={{ p: 2.5, borderRadius: 2 }}>
-      <Box display="flex" justifyContent="space-between" alignItems="center" sx={{ mb: 2, pb: 1, borderBottom: 1, borderColor: "divider" }}>
+    <Paper sx={{ ...panelSx }}>
+      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
         <Typography variant="subtitle1" fontWeight={700}>
           Booking summary
         </Typography>
-        <Chip size="small" label={id ? "Edit" : "New"} variant="outlined" />
-      </Box>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
-        {selectedProperty?.name || "Select property"}
-      </Typography>
-      <Typography variant="body2" fontWeight={600} sx={{ mb: 1 }}>
+        <Chip size="small" label={id ? "Edit" : "New"} color={id ? "default" : "primary"} variant={id ? "outlined" : "filled"} />
+      </Stack>
+      <Chip
+        size="small"
+        label={selectedProperty?.name || "Select property"}
+        variant="outlined"
+        sx={{ mb: 1.5, maxWidth: "100%", height: "auto", "& .MuiChip-label": { whiteSpace: "normal" } }}
+      />
+      <Typography variant="body2" fontWeight={600} sx={{ mb: 1, lineHeight: 1.5 }}>
         {stayText}
       </Typography>
       {isPackage && packageInventoryLines?.length ? (
@@ -466,26 +487,38 @@ function BookingSummaryPanel({
           Pricing updates when stay and rooms are complete.
         </Typography>
       )}
-      <Box display="flex" justifyContent="space-between" alignItems="baseline" sx={{ mb: 0.5 }}>
-        <Typography variant="body2">Stay total</Typography>
-        <Typography variant="h6" fontWeight={700}>
-          {money(total)}
-        </Typography>
-      </Box>
-      {!id && advanceOn ? (
-        <>
-          <Box display="flex" justifyContent="space-between" sx={{ mb: 0.5 }}>
-            <Typography variant="body2" color="text.secondary">Advance</Typography>
-            <Typography variant="body2">− {money(advanceNum)}</Typography>
-          </Box>
-          <Box display="flex" justifyContent="space-between">
-            <Typography variant="body2" fontWeight={600}>Balance after advance</Typography>
-            <Typography variant="body2" fontWeight={700}>
-              {balanceAfterAdvance != null ? money(balanceAfterAdvance) : "—"}
-            </Typography>
-          </Box>
-        </>
-      ) : null}
+      <Paper
+        variant="outlined"
+        sx={{
+          p: 2,
+          borderRadius: 2,
+          mb: 1,
+          bgcolor: totalNum != null ? "#F8F9FC" : "transparent",
+          borderColor: "#EEF0F4",
+        }}
+      >
+        <Stack direction="row" justifyContent="space-between" alignItems="baseline">
+          <Typography variant="caption" color="text.secondary">Stay total</Typography>
+          <Typography variant="h6" fontWeight={700} color="primary.main">
+            {money(total)}
+          </Typography>
+        </Stack>
+        {!id && advanceOn && totalNum != null ? (
+          <>
+            <LinearProgress variant="determinate" value={advancePct} sx={{ height: 6, borderRadius: 1, my: 1.25 }} />
+            <Stack direction="row" justifyContent="space-between" sx={{ mb: 0.5 }}>
+              <Typography variant="body2" color="text.secondary">Advance</Typography>
+              <Typography variant="body2">− {money(advanceNum)}</Typography>
+            </Stack>
+            <Stack direction="row" justifyContent="space-between">
+              <Typography variant="body2" fontWeight={600}>Balance after advance</Typography>
+              <Typography variant="body2" fontWeight={700}>
+                {balanceAfterAdvance != null ? money(balanceAfterAdvance) : "—"}
+              </Typography>
+            </Stack>
+          </>
+        ) : null}
+      </Paper>
       {quoteLines.length ? (
         <Box sx={{ mt: 1.5 }}>
           <Button size="small" onClick={onToggleBreakdown}>
@@ -1210,18 +1243,7 @@ export default function HotelReservationBookingEdit() {
   );
 
   const formActions = (
-    <Box
-      sx={{
-        mt: 2,
-        pt: 2,
-        borderTop: 1,
-        borderColor: "divider",
-        display: "flex",
-        flexWrap: "wrap",
-        gap: 1,
-        justifyContent: "flex-end",
-      }}
-    >
+    <Stack direction="row" flexWrap="wrap" gap={1} justifyContent="flex-end" useFlexGap>
       <Button component={Link} href={id ? `/hotel-reservation/bookings/view/?id=${id}` : "/hotel-reservation/bookings/"} variant="outlined" color="inherit" disabled={saving}>
         {id ? "Back to reservation" : "Back"}
       </Button>
@@ -1235,17 +1257,21 @@ export default function HotelReservationBookingEdit() {
           {saving ? "Saving…" : id ? "Save changes" : "Confirm booking"}
         </Button>
       ) : null}
-    </Box>
+    </Stack>
   );
+
+  const pageHeading = id
+    ? (form.BookingNo || "Edit booking")
+    : (form.GuestName?.trim() || "New booking");
 
   return (
     <>
       <ToastContainer />
       <div className={styles.pageTitle}>
-        <h1>{id ? form.BookingNo || "Edit booking" : "New booking"}</h1>
+        <h1>{pageHeading}</h1>
         <ul>
           <li><Link href="/hotel-reservation/bookings/">Bookings</Link></li>
-          <li>{id ? "Edit" : "Create"}</li>
+          <li>{id ? form.BookingNo || "Edit" : "Create"}</li>
         </ul>
       </div>
 
@@ -1269,7 +1295,7 @@ export default function HotelReservationBookingEdit() {
 
       <Grid container spacing={{ xs: 2, lg: 3 }} alignItems="flex-start">
         <Grid item xs={12} lg={8} sx={{ order: { xs: 2, lg: 1 }, minWidth: 0 }}>
-          <Paper sx={{ p: { xs: 2, md: 2.5 }, height: "100%" }}>
+          <Paper sx={{ ...panelSx, height: "100%" }}>
             {id && !isPackage ? (
               <Alert severity="info" sx={{ mb: 2 }}>
                 This booking keeps its original nightly or whole-property price. New stays are created from a stay package.
@@ -1277,8 +1303,7 @@ export default function HotelReservationBookingEdit() {
             ) : null}
 
             {showKindSelector && !isPackage ? (
-              <Box sx={{ mb: 2 }}>
-                <SectionTitle>Booking type</SectionTitle>
+              <FormSection title="Booking type" sx={{ mb: 2 }}>
                 <RadioGroup
                   row
                   value={String(form.BookingKind)}
@@ -1287,25 +1312,14 @@ export default function HotelReservationBookingEdit() {
                   <FormControlLabel value={String(BOOKING_KIND.RoomStay)} control={<Radio size="small" />} label="Individual rooms" disabled={closed} />
                   <FormControlLabel value={String(BOOKING_KIND.WholeProperty)} control={<Radio size="small" />} label="Whole property" disabled={closed} />
                 </RadioGroup>
-              </Box>
+              </FormSection>
             ) : null}
 
-            <SectionTitle>Stay details</SectionTitle>
+            <FormSection title="Stay details">
             {properties.length === 1 ? (
-              <Box
-                sx={{
-                  mb: 2,
-                  px: 0,
-                  py: 1,
-                  borderRadius: 0,
-                  border: 0,
-                  borderBottom: 1,
-                  borderColor: "divider",
-                  bgcolor: "transparent",
-                }}
-              >
-                <FieldGroupLabel>Property</FieldGroupLabel>
-                <Typography variant="body1" fontWeight={600}>
+              <Box sx={{ mb: 2, p: 1.5, borderRadius: 2, bgcolor: "#F8F9FC", border: "1px solid #EEF0F4" }}>
+                <FieldGroupLabel sx={{ mb: 0.5 }}>Property</FieldGroupLabel>
+                <Typography variant="body1" fontWeight={700} color="primary.main">
                   {properties[0].name}
                 </Typography>
               </Box>
@@ -1370,17 +1384,7 @@ export default function HotelReservationBookingEdit() {
                         Total: null,
                       });
                       return (
-                        <Box
-                          key={idx}
-                          sx={{
-                            mb: 1.5,
-                            p: { xs: 1.25, md: 1.5 },
-                            borderRadius: 1.5,
-                            bgcolor: (theme) => (theme.palette.mode === "dark" ? "rgba(255,255,255,0.04)" : "grey.50"),
-                            border: "1px solid",
-                            borderColor: "divider",
-                          }}
-                        >
+                        <Box key={idx} sx={{ ...sectionCardSx, mb: 1.5, bgcolor: "#FAFBFC" }}>
                           <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, mb: 1 }}>
                             <FieldGroupLabel sx={{ mb: 0 }}>
                               {form.RoomLines.length > 1 || idx > 0 ? `Room line ${idx + 1}` : "Stay package"}
@@ -1828,7 +1832,7 @@ export default function HotelReservationBookingEdit() {
                   const availMsg = line.RoomTypeId ? lineAvailabilityMessage(type) : null;
                   const availError = availMsg === "Not available for these dates";
                   return (
-                    <Paper key={idx} variant="outlined" sx={{ p: 1.5, mb: 1.5 }}>
+                    <Paper key={idx} variant="outlined" sx={{ ...sectionCardSx, mb: 1.5, bgcolor: "#FAFBFC" }}>
                       <Grid container spacing={1.5} alignItems="flex-start">
                         <Grid item xs={12} sm={5}>
                           <FormControl fullWidth size="small" disabled={closed} error={availError}>
@@ -1938,9 +1942,9 @@ export default function HotelReservationBookingEdit() {
               </Grid>
             ) : null}
 
-            <Divider sx={{ my: 2.5 }} />
+            </FormSection>
 
-            <SectionTitle>Guest details</SectionTitle>
+            <FormSection title="Guest details">
             <Grid container spacing={2.5}>
               <Grid item xs={12}>
                 <Autocomplete
@@ -2105,7 +2109,19 @@ export default function HotelReservationBookingEdit() {
               </>
             ) : null}
 
-            <Box sx={{ display: { xs: "block", lg: "none" } }}>{formActions}</Box>
+            </FormSection>
+
+            <Box
+              sx={{
+                display: { xs: "block", lg: "none" },
+                mt: 1,
+                pt: 2,
+                borderTop: 1,
+                borderColor: "divider",
+              }}
+            >
+              {formActions}
+            </Box>
           </Paper>
         </Grid>
 
@@ -2122,7 +2138,7 @@ export default function HotelReservationBookingEdit() {
             }}
           >
             {summaryPanel}
-            <Box sx={{ display: { xs: "none", lg: "block" } }}>{formActions}</Box>
+            <Paper sx={{ ...panelSx, display: { xs: "none", lg: "block" } }}>{formActions}</Paper>
           </Box>
         </Grid>
       </Grid>

@@ -56,7 +56,6 @@ export default function HotelReservationPropertyEdit() {
   const [propertyRoomRates, setPropertyRoomRates] = useState([emptyPropertyRoomRate()]);
   const [unitsRefreshToken, setUnitsRefreshToken] = useState(0);
   const [localPropertyId, setLocalPropertyId] = useState(null);
-  const [tabSaving, setTabSaving] = useState(false);
 
   const propertyId = id || localPropertyId;
 
@@ -183,32 +182,7 @@ export default function HotelReservationPropertyEdit() {
   };
 
   const handleTabChange = (_, nextTab) => {
-    if (nextTab === 0) {
-      setTab(0);
-      return;
-    }
-    const hasName = Boolean(String(form.Name || "").trim());
-    if (!propertyId && !hasName) {
-      setTab(nextTab);
-      return;
-    }
-    if (propertyId) {
-      if (tab === 0) {
-        setTabSaving(true);
-        persistDetails(true)
-          .then(() => setTab(nextTab))
-          .catch(() => {})
-          .finally(() => setTabSaving(false));
-      } else {
-        setTab(nextTab);
-      }
-      return;
-    }
-    setTabSaving(true);
-    persistDetails(true)
-      .then(() => setTab(nextTab))
-      .catch(() => {})
-      .finally(() => setTabSaving(false));
+    setTab(nextTab);
   };
 
   const saveRooms = () => {
@@ -281,8 +255,8 @@ export default function HotelReservationPropertyEdit() {
       </div>
       <Tabs value={tab} onChange={handleTabChange} sx={{ mb: 2 }}>
         <Tab label="Details" />
-        <Tab label="Accommodation units" disabled={tabSaving} />
-        <Tab label="Rooms" disabled={tabSaving} />
+        <Tab label="Accommodation units" />
+        <Tab label="Rooms" />
       </Tabs>
 
       {tab === 0 && (
@@ -295,7 +269,10 @@ export default function HotelReservationPropertyEdit() {
           <TextField fullWidth size="small" label="Email" type="email" sx={{ mb: 2 }} value={form.ContactEmail} onChange={(e) => setForm({ ...form, ContactEmail: e.target.value })} />
           <TextField fullWidth size="small" label="Address" multiline rows={2} sx={{ mb: 2 }} value={form.Address} onChange={(e) => setForm({ ...form, Address: e.target.value })} />
           <FormControlLabel control={<Checkbox checked={form.IsActive} onChange={(e) => setForm({ ...form, IsActive: e.target.checked })} />} label="Active" />
-          <Box mt={2}><Button variant="contained" onClick={saveDetails}>Save details</Button></Box>
+          <Box mt={2} display="flex" gap={1} flexWrap="wrap">
+            <Button variant="outlined" component={Link} href="/hotel-reservation/properties/">Back</Button>
+            <Button variant="contained" onClick={saveDetails}>Save details</Button>
+          </Box>
         </Paper>
       )}
 
@@ -305,13 +282,17 @@ export default function HotelReservationPropertyEdit() {
         </Paper>
       ) : tab === 1 && !propertyId ? (
         <Paper sx={{ p: 2 }}>
-          <Typography color="text.secondary">Save property name on Details, then open this tab again.</Typography>
+          <Typography color="text.secondary" sx={{ mb: 1 }}>
+            Save property details on the Details tab before adding accommodation units.
+          </Typography>
+          <Button size="small" variant="outlined" onClick={() => setTab(0)}>Go to Details</Button>
         </Paper>
       ) : null}
 
       {tab === 2 && propertyId && (
         <Paper sx={{ p: 2 }}>
-          <Box display="flex" justifyContent="flex-end" mb={2}>
+          <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
+            <Typography variant="h6">Rooms</Typography>
             {create ? (
               <AddPhysicalRoom
                 fetchItems={reloadPhysicalRooms}
@@ -381,7 +362,10 @@ export default function HotelReservationPropertyEdit() {
       )}
       {tab === 2 && !propertyId ? (
         <Paper sx={{ p: 2 }}>
-          <Typography color="text.secondary">Save property name on Details, then open this tab again.</Typography>
+          <Typography color="text.secondary" sx={{ mb: 1 }}>
+            Save property details on the Details tab before managing rooms.
+          </Typography>
+          <Button size="small" variant="outlined" onClick={() => setTab(0)}>Go to Details</Button>
         </Paper>
       ) : null}
 
