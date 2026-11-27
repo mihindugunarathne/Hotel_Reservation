@@ -1,0 +1,728 @@
+// import React, { useEffect, useState } from "react";
+// import "../styles/remixicon.css";
+// import "react-tabs/style/react-tabs.css";
+// import "swiper/css";
+// import "swiper/css/bundle";
+// import "../styles/chat.css";
+// import "../styles/globals.css";
+// import "../styles/rtl.css";
+// import "../styles/dark.css";
+// import theme from "../styles/theme";
+
+// import { ThemeProvider, CssBaseline, CircularProgress } from "@mui/material";
+// import Layout from "@/components/_App/Layout";
+// import SignIn from "./authentication/sign-in";
+// import { ProjectNo } from "Base/catelogue";
+
+// function MyApp({ Component, pageProps }) {
+//   const tk =
+//     typeof window !== "undefined" ? localStorage.getItem("token") : null;
+//   const [token, setToken] = useState(tk);
+//   const [hydrated, setHydrated] = useState(false);
+//   const [landingVisible, setLandingVisible] = useState(true);
+//   const [landingSlideUp, setLandingSlideUp] = useState(false);
+
+//   useEffect(() => {
+//     if (typeof window !== "undefined") {
+//       const token = localStorage.getItem("token");
+//       setToken(token);
+//       const timeoutId = setTimeout(() => setHydrated(true), 100);
+//       return () => clearTimeout(timeoutId);
+//     }
+//   }, []);
+
+//    useEffect(() => {
+//     const handleSpaceKey = (e) => {
+//       if (e.keyCode === 32) {
+//         e.preventDefault();
+//         setLandingSlideUp(true);
+//         setTimeout(() => {
+//           setLandingVisible(false);
+//         }, 600);
+//       }
+//     };
+
+//     if (landingVisible) {
+//       window.addEventListener("keydown", handleSpaceKey);
+//     }
+
+//     return () => {
+//       window.removeEventListener("keydown", handleSpaceKey);
+//     };
+//   }, [landingVisible]);
+
+
+//   if (!hydrated) {
+//     return <div style={{width: '100vw',height: '100vh', display: 'flex', justifyContent: 'center', alignItems: 'center'}}>
+//       <CircularProgress />
+//     </div>;
+//   }
+
+//   function clearLocalStorageDaily() {
+//     var now = new Date();
+//     var clearTime = new Date();
+//     clearTime.setHours(3);
+//     clearTime.setMinutes(0);
+//     clearTime.setSeconds(0);
+//     if (now.getHours() >= 3) {
+//       clearTime.setDate(clearTime.getDate() + 1);
+//     }
+
+//     var timeUntilClear = clearTime.getTime() - now.getTime();
+//     setTimeout(function() {
+//       localStorage.clear();      
+//       console.log("Local storage cleared at 3 am.");
+//       clearLocalStorageDaily();
+//       window.location.reload();
+//     }, timeUntilClear);
+//   }
+//   clearLocalStorageDaily();
+
+//   if (token == null && landingVisible) {
+//     return (
+//       <div className={`landing-page ${landingSlideUp ? "slide-up" : ""}`}>
+//         <div className="landing-content">
+//           {ProjectNo === 1 ? <img src="/images/clovesis.png" alt="Logo" className="landing-logo" /> : <img src="/images/DBlogo.png" alt="Logo" className="landing-logo" />}
+//         </div>
+//       </div>
+//     );
+//   }
+
+
+//   if (token == null) {
+//     return <SignIn />;
+//   }
+
+//   return (
+//     <>
+//       <ThemeProvider theme={theme}>
+//         <CssBaseline />
+//         <Layout>
+//           <Component {...pageProps} />
+//         </Layout>
+//       </ThemeProvider>
+//     </>
+//   );
+// }
+
+// export default MyApp;
+
+
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import "../styles/remixicon.css";
+import "react-tabs/style/react-tabs.css";
+import "swiper/css";
+import "swiper/css/bundle";
+import "../styles/chat.css";
+import "../styles/globals.css";
+import "../styles/rtl.css";
+import "../styles/dark.css";
+import "../styles/calendar.css";
+import "../styles/ai-assistant.css";
+import "react-toastify/dist/ReactToastify.css";
+import theme from "../styles/theme";
+import SignIn from "./authentication/sign-in";
+
+import { ThemeProvider, CssBaseline, CircularProgress } from "@mui/material";
+import Layout from "@/components/_App/Layout";
+import { useRouter } from "next/router";
+import { ProjectNo } from "Base/catelogue";
+import BASE_URL from "Base/api";
+import Calendar from "./reservation/calendar";
+import {
+  SESSION_EXPIRED_EVENT,
+  isAccessTokenActive,
+  isAuthFailureIgnored,
+  notifySessionExpired,
+  requestUrl,
+  shouldShowLoginImmediately,
+  clearShowLogin,
+  markShowLogin,
+} from "@/components/utils/sessionAuth";
+
+if (typeof window !== "undefined") {
+  if (!window.__apexOriginalFetch) {
+    window.__apexOriginalFetch = window.fetch.bind(window);
+  }
+  const originalFetch = window.__apexOriginalFetch;
+  window.fetch = async (input, init = {}) => {
+    const headers = new Headers(
+      init.headers || (typeof Request !== "undefined" && input instanceof Request ? input.headers : undefined)
+    );
+    const origin = window.location?.origin || "";
+    if (origin && !headers.has("X-Frontend-Origin")) {
+      headers.set("X-Frontend-Origin", origin);
+    }
+    const response = await originalFetch(input, { ...init, headers });
+    const url = requestUrl(input);
+    const authorization = headers.get("Authorization") || "";
+    const hadBearer = authorization.startsWith("Bearer ") && authorization.slice(7).trim();
+    if (
+      response.status === 401 &&
+      hadBearer &&
+      url.startsWith(BASE_URL) &&
+      !isAuthFailureIgnored(url)
+    ) {
+      notifySessionExpired();
+    }
+    return response;
+  };
+}
+import getSettingValueByName from "@/components/utils/getSettingValueByName";
+import logoutUser, { touchSessionActivity } from "@/components/utils/logoutUser";
+
+
+/**
+ * Backoffice idle auto-logout: no mouse/keyboard/scroll/touch activity for this long
+ * triggers `logoutUser`. Administrator setting `AutoLogoutTimeMinutes` may use a
+ * shorter value; values above this cap are treated as this cap (legacy DB default was 720).
+ */
+const MAX_INACTIVITY_IDLE_MINUTES = 30;
+
+function MyApp({ Component, pageProps }) {
+  const router = useRouter();
+  const tk = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+  const initialSessionActive = typeof window !== "undefined" && isAccessTokenActive(tk);
+  const [token, setToken] = useState(initialSessionActive ? tk : null);
+  const [hydrated, setHydrated] = useState(false);
+  const [landingVisible, setLandingVisible] = useState(() => {
+    if (typeof window === "undefined") return true;
+    if (shouldShowLoginImmediately()) return false;
+    if (tk && !isAccessTokenActive(tk)) return false;
+    return true;
+  });
+  const [landingSlideUp, setLandingSlideUp] = useState(false);
+  const [splashBannerUrl, setSplashBannerUrl] = useState("");
+  const inactivityTimerRef = useRef(null);
+  const hasLoggedOutRef = useRef(false);
+  const { data: autoLogoutTimeMinutes } = getSettingValueByName("AutoLogoutTimeMinutes");
+  const parsedAutoLogoutMinutes = Number.parseInt(`${autoLogoutTimeMinutes ?? ""}`, 10);
+  const configuredIdleMinutes =
+    !Number.isNaN(parsedAutoLogoutMinutes) && parsedAutoLogoutMinutes > 0
+      ? parsedAutoLogoutMinutes
+      : MAX_INACTIVITY_IDLE_MINUTES;
+  const effectiveIdleMinutes = Math.min(configuredIdleMinutes, MAX_INACTIVITY_IDLE_MINUTES);
+  const INACTIVITY_TIMEOUT_MS = effectiveIdleMinutes * 60 * 1000;
+  
+
+  const markActivity = useCallback(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    localStorage.setItem("lastActivityTime", Date.now().toString());
+  }, []);
+
+  const handleForceLogout = useCallback(async () => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    if (hasLoggedOutRef.current) {
+      return;
+    }
+    hasLoggedOutRef.current = true;
+    markShowLogin();
+    setLandingVisible(false);
+    setLandingSlideUp(false);
+    setToken(null);
+    await logoutUser({ router });
+  }, [router]);
+
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const nextToken = localStorage.getItem("token");
+      if (nextToken && !isAccessTokenActive(nextToken)) {
+        localStorage.removeItem("token");
+        setToken(null);
+        setLandingVisible(false);
+        router.replace("/authentication/sign-in/");
+      } else {
+        setToken(nextToken);
+        if (shouldShowLoginImmediately()) {
+          setLandingVisible(false);
+          clearShowLogin();
+        }
+      }
+      if (nextToken && sessionStorage.getItem("justLoggedIn") === "true") {
+        touchSessionActivity();
+        sessionStorage.removeItem("justLoggedIn");
+      }
+      const timeoutId = setTimeout(() => setHydrated(true), 100);
+      return () => clearTimeout(timeoutId);
+    }
+  }, [router]);
+
+  // Prevent mouse wheel from changing number input values on transaction screens.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const handleWheel = (event) => {
+      const active = document.activeElement;
+      if (active?.matches?.('input[type="number"]')) {
+        event.preventDefault();
+      }
+    };
+
+    window.addEventListener("wheel", handleWheel, { passive: false });
+    return () => window.removeEventListener("wheel", handleWheel);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const origin = window.location.origin;
+    fetch(`${BASE_URL}/Company/GetActiveSplashBanner?origin=${encodeURIComponent(origin)}`)
+      .then((response) => response.json())
+      .then((data) => {
+        const payload = data?.result || data?.data || data;
+        const url = String(payload?.imageUrl || payload?.ImageUrl || "").trim();
+        // Custom splash only when API returns one for this origin-bound company.
+        // Empty / missing → default CBASS logo (same as before company splash).
+        setSplashBannerUrl(url);
+      })
+      .catch(() => {
+        setSplashBannerUrl("");
+      });
+  }, []);
+
+  // Self-register this site's origin with the ERP backend so CORS allows it.
+  // Fires once per browser session; failures are ignored (origin may already exist).
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const origin = window.location.origin;
+      const flagKey = `corsRegistered:${origin}`;
+      if (sessionStorage.getItem(flagKey) === "true") return;
+      fetch(`${BASE_URL}/AppSetting/SaveCorsLink`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ webLink: origin, isActive: true }),
+      })
+        .then(() => sessionStorage.setItem(flagKey, "true"))
+        .catch(() => { });
+    } catch (_) { }
+  }, []);
+
+  useEffect(() => {
+    const handleSpaceKey = (e) => {
+      if (e.keyCode === 32) {
+        e.preventDefault();
+        setLandingSlideUp(true);
+        setTimeout(() => {
+          setLandingVisible(false);
+        }, 600);
+      }
+    };
+
+    if (landingVisible) {
+      window.addEventListener("keydown", handleSpaceKey);
+    }
+
+    return () => {
+      window.removeEventListener("keydown", handleSpaceKey);
+    };
+  }, [landingVisible]);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && token == null) {
+      const handleKeyDownOrClick = (e) => {
+        if (e.key === " " || e.key === "Enter" || e.type === "click") {
+          setLandingSlideUp(true);
+          setTimeout(() => setLandingVisible(false), 600);
+        }
+      };
+
+      window.addEventListener("keydown", handleKeyDownOrClick);
+      window.addEventListener("click", handleKeyDownOrClick);
+
+      return () => {
+        window.removeEventListener("keydown", handleKeyDownOrClick);
+        window.removeEventListener("click", handleKeyDownOrClick);
+      };
+    }
+  }, [token]);
+
+  // Register this host with the ERP API CORS allowlist (SaveCorsLink). Once per tab session;
+  // uses window.location.origin — works on landing, sign-in, and inside the app after login.
+  useEffect(() => {
+    if (typeof window === "undefined" || !hydrated) {
+      return;
+    }
+
+    const appOrigin = window.location.origin;
+    if (!appOrigin) {
+      return;
+    }
+
+    const sessionKey = "__apexflowSaveCorsOrigin";
+    if (sessionStorage.getItem(sessionKey) === appOrigin) {
+      return;
+    }
+
+    fetch(`${BASE_URL}/AppSetting/SaveCorsLink`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        webLink: appOrigin,
+        isActive: true,
+      }),
+    })
+      .then((response) => response.json())
+      .then(() => {
+        sessionStorage.setItem(sessionKey, appOrigin);
+      })
+      .catch(() => {
+        // Non-blocking fire-and-forget so startup is never blocked.
+      });
+  }, [hydrated]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    const handleStorageChange = (event) => {
+      if (event.key === "token" && !event.newValue) {
+        handleForceLogout();
+      }
+    };
+
+    const handleSessionExpired = () => {
+      handleForceLogout();
+    };
+
+    window.addEventListener("storage", handleStorageChange);
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+
+    return () => {
+      window.removeEventListener("storage", handleStorageChange);
+      window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+    };
+  }, [handleForceLogout]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !token) {
+      if (inactivityTimerRef.current) {
+        clearTimeout(inactivityTimerRef.current);
+      }
+      return;
+    }
+
+    // Avoid evaluating stale idle timestamps before the shell has hydrated; otherwise
+    // a post-login full reload can clear the new session immediately.
+    if (!hydrated) {
+      return;
+    }
+
+    hasLoggedOutRef.current = false;
+
+    const storedInitial = localStorage.getItem("lastActivityTime");
+    if (storedInitial) {
+      const lastActiveInitial = parseInt(storedInitial, 10);
+      if (!Number.isNaN(lastActiveInitial) && Date.now() - lastActiveInitial >= INACTIVITY_TIMEOUT_MS) {
+        handleForceLogout();
+        return;
+      }
+    }
+
+    const startInactivityTimer = () => {
+      if (inactivityTimerRef.current) {
+        clearTimeout(inactivityTimerRef.current);
+      }
+      const stored = localStorage.getItem("lastActivityTime");
+      const lastActive = stored ? parseInt(stored, 10) : Date.now();
+      const elapsed = Number.isNaN(lastActive) ? INACTIVITY_TIMEOUT_MS : Date.now() - lastActive;
+      const delay = Math.max(1000, INACTIVITY_TIMEOUT_MS - elapsed);
+      inactivityTimerRef.current = window.setTimeout(() => {
+        const latest = localStorage.getItem("lastActivityTime");
+        const latestActive = latest ? parseInt(latest, 10) : 0;
+        if (!latestActive || Number.isNaN(latestActive) || Date.now() - latestActive >= INACTIVITY_TIMEOUT_MS) {
+          handleForceLogout();
+          return;
+        }
+        startInactivityTimer();
+      }, delay);
+    };
+
+    const handleUserActivity = () => {
+      markActivity();
+      startInactivityTimer();
+    };
+
+    const validateSession = () => {
+      const stored = localStorage.getItem("lastActivityTime");
+      const lastActive = stored ? parseInt(stored, 10) : 0;
+      if (!lastActive || Number.isNaN(lastActive)) {
+        handleUserActivity();
+        return;
+      }
+
+      if (Date.now() - lastActive < INACTIVITY_TIMEOUT_MS) {
+        handleUserActivity();
+        return;
+      }
+
+      handleForceLogout();
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        validateSession();
+      }
+    };
+
+    const handleWindowFocus = () => validateSession();
+    const handleUnload = () => markActivity();
+
+    const activityEvents = ["mousemove", "mousedown", "keydown", "touchstart", "scroll"];
+
+    activityEvents.forEach((event) =>
+      window.addEventListener(event, handleUserActivity, true)
+    );
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("focus", handleWindowFocus);
+    window.addEventListener("beforeunload", handleUnload);
+    window.addEventListener("pagehide", handleUnload);
+
+    // Initialize last activity and timer on mount
+    handleUserActivity();
+
+    return () => {
+      activityEvents.forEach((event) =>
+        window.removeEventListener(event, handleUserActivity, true)
+      );
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("focus", handleWindowFocus);
+      window.removeEventListener("beforeunload", handleUnload);
+      window.removeEventListener("pagehide", handleUnload);
+      if (inactivityTimerRef.current) {
+        clearTimeout(inactivityTimerRef.current);
+        inactivityTimerRef.current = null;
+      }
+    };
+  }, [handleForceLogout, markActivity, token, INACTIVITY_TIMEOUT_MS, hydrated]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !token || !hydrated) {
+      return;
+    }
+    const userEmail = localStorage.getItem("user");
+    if (!userEmail) {
+      handleForceLogout();
+      return;
+    }
+    const controller = new AbortController();
+    window.__apexOriginalFetch(
+      `${BASE_URL}/User/GetUserDetailByEmail?email=${encodeURIComponent(userEmail)}`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: controller.signal,
+      }
+    )
+      .then((response) => {
+        if (response.status === 401) {
+          handleForceLogout();
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [token, hydrated, handleForceLogout]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !token) {
+      return;
+    }
+    const watchToken = () => {
+      const current = localStorage.getItem("token");
+      if (!isAccessTokenActive(current)) {
+        handleForceLogout();
+      }
+    };
+    watchToken();
+    const intervalId = window.setInterval(watchToken, 15000);
+    return () => window.clearInterval(intervalId);
+  }, [token, handleForceLogout]);
+
+
+  function clearLocalStorageDaily() {
+    var now = new Date();
+    var clearTime = new Date();
+    clearTime.setHours(3);
+    clearTime.setMinutes(0);
+    clearTime.setSeconds(0);
+    if (now.getHours() >= 3) {
+      clearTime.setDate(clearTime.getDate() + 1);
+    }
+
+    var timeUntilClear = clearTime.getTime() - now.getTime();
+    setTimeout(async function () {
+      await logoutUser({ router });
+      clearLocalStorageDaily();
+    }, timeUntilClear);
+  }
+  clearLocalStorageDaily();
+
+  if (!hydrated) {
+    return (
+      <div style={{ width: '100vw', height: '100vh', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+        <CircularProgress />
+      </div>
+    );
+  }
+
+  // Exclude standalone print/share pages from layout and token check
+  const noLayoutRoutes = [
+    "/crm/customer/quote",
+    "/crm/customer/invoice",
+    "/inventory/purchase-order/print",
+    "/service/purchase-invoice/print",
+    "/inventory/grn/print",
+    "/inventory/grn-return/print",
+    "/service/service-invoice/print",
+    "/service/job-card/print",
+    "/service/job-card/receipt/[id]",
+    "/service/job-card/work-authorization/[id]",
+    "/inventory/shipment/print",
+    "/inventory/stock-dispatch/print",
+    "/inventory/stock-adjustment/print",
+    "/inventory/stock-details/print",
+    "/reports/stock-balance/print",
+    "/reports/stock-movement/print",
+    "/reports/purchase-order-notes-summary/print",
+    "/reports/goods-received-notes-summary/print",
+    "/reports/shipment-summary/print",
+    "/reports/sales-summary/print",
+    "/reports/sales-person-wise-sales-summary/print",
+    "/reports/customer-payment-summary/print",
+    "/reports/outstanding-report/print",
+    "/reports/shift-summary/print",
+    "/reports/bank-history/print",
+    "/reports/cash-book-summary/print",
+    "/reports/cash-flow-summary/print",
+    "/reports/profitability-report/print",
+    "/reports/company-wise-profit/print",
+    "/inventory/shipment/view",
+    "/work-track/share/[token]",
+    "/work-track/share/[token]/form/[detailId]",
+    "/inventory/stock-cycle-count/print",
+    "/sales/sales-quotation/print",
+    "/quotations/tech-pack/sewing/packing-print",
+    "/quotations/tech-pack/sewing/emb-sub-print",
+    "/quotations/tech-pack/sewing/cutting-print",
+    "/verified",
+    "/userverified",
+    "/authentication/forgot-password",
+    "/sales/sales-order/print",
+    "/sales/shipment-invoice/print",
+    "/sales/day-end/print",
+    "/sales/sales-return/print",
+    "/sales/pos-shift/print",
+    "/sales/pos-dayend/print",
+    "/sales/cash-in-out/print",
+    "/sales/daily-outstandings/print",
+    "/sales/invoice/print",
+    "/sales/deposit/print",
+    "/sales/credit-note/print",
+    "/finance/payments/print",
+    "/photography-portal",
+    "/photography-portal/login",
+    "/photography/board/display",
+  ];
+
+  // trailingSlash: true can leave a trailing "/" on asPath; normalize so print pages
+  // always skip the ERP shell (sidebar/header) and show report-only.
+  const stripTrailingSlash = (path = "") => {
+    if (!path || path === "/") return "/";
+    return path.replace(/\/+$/, "");
+  };
+  const publicPath = stripTrailingSlash((router.asPath || "").split("?")[0].split("#")[0]);
+  const currentPathname = stripTrailingSlash(router.pathname || "");
+  const isPublicStandaloneRoute =
+    noLayoutRoutes.some((route) => {
+      const normalized = stripTrailingSlash(route);
+      return normalized === currentPathname || normalized === publicPath;
+    }) || publicPath.startsWith("/work-track/share")
+    || publicPath.startsWith("/room-service/r/");
+
+  const shouldUseLayout = !isPublicStandaloneRoute;
+  const shouldCheckToken = !isPublicStandaloneRoute;
+  const storedToken = typeof window !== "undefined" ? localStorage.getItem("token") : null;
+  const sessionActive = isAccessTokenActive(token);
+  const deadStoredSession = Boolean(storedToken) && !isAccessTokenActive(storedToken);
+
+  // Customer portal users (UserType.EXTERNAL = 15): never paint the ERP layout/dashboard —
+  // show a spinner and go straight to the portal.
+  if (typeof window !== "undefined" && sessionActive) {
+    const userType = Number(localStorage.getItem("type"));
+    if (userType === 15 && router.pathname !== "/customer-portal" && !isPublicStandaloneRoute) {
+      router.replace("/customer-portal");
+      return (
+        <ThemeProvider theme={theme}>
+          <CssBaseline />
+          <div
+            style={{
+              width: "100vw",
+              height: "100vh",
+              display: "flex",
+              justifyContent: "center",
+              alignItems: "center",
+            }}
+          >
+            <CircularProgress />
+          </div>
+        </ThemeProvider>
+      );
+    }
+  }
+
+  if (!sessionActive && landingVisible && shouldCheckToken && !deadStoredSession && !shouldShowLoginImmediately()) {
+    const defaultSplash = ProjectNo === 1 ? "/images/cbass-2.png" : "/images/DBlogo.png";
+    const hasCustomSplash = Boolean(splashBannerUrl);
+    return (
+      <div className={`landing-page ${landingSlideUp ? "slide-up" : ""} ${hasCustomSplash ? "landing-page--fullscreen" : ""}`}>
+        <div className="landing-content">
+          <img
+            src={splashBannerUrl || defaultSplash}
+            alt="Splash banner"
+            className={hasCustomSplash ? "landing-logo landing-logo--fullscreen" : "landing-logo"}
+            onError={(e) => {
+              // Deleted/broken company splash → fall back to default CBASS logo.
+              if (e?.currentTarget && !e.currentTarget.src.endsWith(defaultSplash)) {
+                setSplashBannerUrl("");
+                e.currentTarget.src = defaultSplash;
+                e.currentTarget.className = "landing-logo";
+              }
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
+
+  if (!sessionActive && shouldCheckToken) {
+    if (ProjectNo === 1) {
+      const portalCustomerLogin = router.pathname === "/authentication/customer-sign-in";
+      return <SignIn portalCustomerLogin={portalCustomerLogin} />;
+    }
+
+    return <Calendar />;
+  }
+
+  return (
+    <>
+      <ThemeProvider theme={theme}>
+        <CssBaseline />
+        {shouldUseLayout ? (
+          <Layout>
+            <Component key={router.asPath} {...pageProps} />
+          </Layout>
+        ) : (
+          <Component key={router.asPath} {...pageProps} />
+        )}
+      </ThemeProvider>
+    </>
+  );
+}
+
+export default MyApp;

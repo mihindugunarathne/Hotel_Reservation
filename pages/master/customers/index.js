@@ -1,0 +1,205 @@
+import React, { useEffect, useRef, useState } from "react";
+import styles from "@/styles/PageTitle.module.css";
+import Link from "next/link";
+import Grid from "@mui/material/Grid";
+import Table from "@mui/material/Table";
+import TableBody from "@mui/material/TableBody";
+import TableCell from "@mui/material/TableCell";
+import TableContainer from "@mui/material/TableContainer";
+import TableHead from "@mui/material/TableHead";
+import TableRow from "@mui/material/TableRow";
+import Paper from "@mui/material/Paper";
+import { Pagination, Typography, FormControl, InputLabel, MenuItem, Select } from "@mui/material";
+import { ToastContainer } from "react-toastify";
+import { Search, StyledInputBase } from "@/styles/main/search-styles";
+import DeleteConfirmationById from "@/components/UIElements/Modal/DeleteConfirmationById";
+import ViewCustomerDialog from "./view";
+import EditCustomerDialog from "./edit";
+import AddCustomerDialog from "../customers/create";
+import usePaginatedFetch from "@/components/hooks/usePaginatedFetch";
+import SortableTableCell from "@/components/UIElements/Table/SortableTableCell";
+import IsPermissionEnabled from "@/components/utils/IsPermissionEnabled";
+import IsAppSettingEnabled from "@/components/utils/IsAppSettingEnabled";
+import AccessDenied from "@/components/UIElements/Permission/AccessDenied";
+import useApi from "@/components/utils/useApi";
+
+export default function Customers() {
+  const cId = sessionStorage.getItem("category")
+  const { navigate, create, update, remove, print } = IsPermissionEnabled(cId);
+  const { data: isSimpleCustomerForm } = IsAppSettingEnabled("IsSimpleCustomerFormEnable");
+  const tableColumnCount = isSimpleCustomerForm ? 7 : 13;
+  const [chartOfAccounts, setChartOfAccounts] = useState([]);
+  const [chartOfAccInfo, setChartOfAccInfo] = useState({});
+  const { data: accountList } = useApi("/ChartOfAccount/GetAll");
+  const {
+    data: customerList,
+    totalCount,
+    page,
+    pageSize,
+    search,
+    setPage,
+    setPageSize,
+    setSearch,
+    fetchData: fetchCustomerList,
+    handleSearchChange,
+    handlePageChange,
+    handlePageSizeChange,
+    handleChangePage,
+    handleChangeRowsPerPage,
+    sortBy,
+    sortDirection,
+    handleSortChange,
+  } = usePaginatedFetch("Customer/GetAll");
+  const sortProps = { sortBy, sortDirection, onSort: handleSortChange };
+  const tableContainerRef = useRef(null);
+  useEffect(() => {
+    if (tableContainerRef.current) {
+      tableContainerRef.current.scrollTop = 0;
+    }
+  }, [page, pageSize]);
+  const controller = "Customer/DeleteCustomer";
+
+  useEffect(() => {
+    if (accountList) {
+      const accMap = accountList.reduce((acc, account) => {
+        acc[account.id] = account;
+        return acc;
+      }, {});
+      setChartOfAccInfo(accMap);
+      setChartOfAccounts(accountList);
+    }
+  }, [accountList]);
+
+  if (!navigate) {
+    return <AccessDenied />;
+  }
+
+  return (
+    <>
+      <ToastContainer />
+      <div className={styles.pageTitle}>
+        <h1>Customers</h1>
+        <ul>
+          <li>
+            <Link href="/master/customers/">Customers</Link>
+          </li>
+        </ul>
+      </div>
+      <Grid container rowSpacing={1} columnSpacing={{ xs: 1, sm: 1, md: 1, lg: 1, xl: 2 }}>
+        <Grid item xs={12} lg={4} order={{ xs: 2, lg: 1 }}>
+          <Search className="search-form">
+            <StyledInputBase
+              placeholder="Search here.."
+              inputProps={{ "aria-label": "search" }}
+              value={search}
+              onChange={handleSearchChange}
+            />
+          </Search>
+        </Grid>
+        <Grid item xs={12} lg={8} mb={1} display="flex" justifyContent="end" order={{ xs: 1, lg: 2 }}>
+          {create ? <AddCustomerDialog fetchItems={fetchCustomerList} chartOfAccounts={chartOfAccounts} /> : ""}
+        </Grid>
+        <Grid item xs={12} order={{ xs: 3, lg: 3 }}>
+          <Paper>
+          <TableContainer
+            ref={tableContainerRef}
+            sx={{ maxHeight: 560, overflow: "auto" }}
+          >
+            <Table stickyHeader aria-label="simple table" className="dark-table">
+              <TableHead>
+                <TableRow>
+                  <SortableTableCell label="Name" sortKey="name" {...sortProps} />
+                  <SortableTableCell label="Display Name" sortKey="displayName" {...sortProps} />
+                  <SortableTableCell label="Email" sortKey="email" {...sortProps} />
+                  {!isSimpleCustomerForm && <SortableTableCell label="NIC" sortKey="nic" {...sortProps} />}
+                  {!isSimpleCustomerForm && <TableCell>TIN Number</TableCell>}
+                  <SortableTableCell label="Address" sortKey="address" {...sortProps} />
+                  {!isSimpleCustomerForm && <SortableTableCell label="Organization" sortKey="company" {...sortProps} />}
+                  <SortableTableCell label="Contact No" sortKey="contactNo" {...sortProps} />
+                  {!isSimpleCustomerForm && <SortableTableCell label="Receivable Acc" sortKey="receivableAccount" {...sortProps} />}
+                  {!isSimpleCustomerForm && (
+                    <SortableTableCell label="Credit Limit" sortKey="creditLimit" align="right" {...sortProps} />
+                  )}
+                  {!isSimpleCustomerForm && (
+                    <SortableTableCell label="Available Balance" sortKey="availableBalance" align="right" sx={{ color: "success.main", fontWeight: 600 }} {...sortProps} />
+                  )}
+                  <TableCell>Details</TableCell>
+                  <TableCell align="right">Action</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {customerList.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={tableColumnCount}>
+                      <Typography color="error">No Customers Available</Typography>
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  customerList.map((item, index) => (
+                    <TableRow key={index}>
+                      <TableCell>
+                        {[item?.title, item?.firstName, item?.lastName].filter(Boolean).join(" ")}
+                      </TableCell>
+                      <TableCell>{item.displayName}</TableCell>
+                      <TableCell>{item.customerContactDetails?.[0]?.emailAddress || ""}</TableCell>
+                      {!isSimpleCustomerForm && <TableCell>{item.nic || ""}</TableCell>}
+                      {!isSimpleCustomerForm && (
+                        <TableCell>{item.tinNumber || item.TINNumber || item.tINNumber || ""}</TableCell>
+                      )}
+                      <TableCell>
+                        {[item?.addressLine1, item?.addressLine2, item?.addressLine3].filter(Boolean).join(", ")}
+                      </TableCell>
+                      {!isSimpleCustomerForm && <TableCell>{item.company || ""}</TableCell>}
+                      <TableCell>{item.customerContactDetails?.[0]?.contactNo || ""}</TableCell>
+                      {!isSimpleCustomerForm && (
+                        <TableCell>
+                          {chartOfAccInfo[item.receivableAccount]?.code || "-"} -{" "}
+                          {chartOfAccInfo[item.receivableAccount]?.description || "-"}
+                        </TableCell>
+                      )}
+                      {!isSimpleCustomerForm && (
+                        <TableCell align="right">{item.creditLimit?.toLocaleString() || "0"}</TableCell>
+                      )}
+                      {!isSimpleCustomerForm && (
+                        <TableCell align="right" sx={{ color: "success.main", fontWeight: 600 }}>
+                          {((item.creditLimit || 0) - (item.outstandingAmount || 0)).toLocaleString()}
+                        </TableCell>
+                      )}
+                      <TableCell>
+                        <ViewCustomerDialog customerId={item.id} />
+                      </TableCell>
+                      <TableCell align="right">
+                        {update ? <EditCustomerDialog fetchItems={fetchCustomerList} item={item} chartOfAccounts={chartOfAccounts} /> : ""}
+                        {remove ? <DeleteConfirmationById id={item.id} controller={controller} fetchItems={fetchCustomerList} /> : ""}
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+            </TableContainer>
+            <Grid container justifyContent="space-between" alignItems="center" sx={{ px: 2, py: 1.5 }}>
+              <Pagination
+                count={Math.ceil(totalCount / pageSize)}
+                page={page}
+                onChange={handlePageChange}
+                color="primary"
+                shape="rounded"
+              />
+              <FormControl size="small" sx={{ mr: 2, width: "100px" }}>
+                <InputLabel>Page Size</InputLabel>
+                <Select value={pageSize} label="Page Size" onChange={handlePageSizeChange}>
+                  <MenuItem value={5}>5</MenuItem>
+                  <MenuItem value={10}>10</MenuItem>
+                  <MenuItem value={25}>25</MenuItem>
+                </Select>
+              </FormControl>
+            </Grid>
+          </Paper>
+        </Grid>
+      </Grid>
+    </>
+  );
+
+
+}

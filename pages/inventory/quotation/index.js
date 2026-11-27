@@ -1,0 +1,224 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import Grid from "@mui/material/Grid";
+import {
+  Button,
+  Paper,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TablePagination,
+  Typography,
+} from "@mui/material";
+import Link from "next/link";
+import styles from "@/styles/PageTitle.module.css";
+import { ToastContainer } from "react-toastify";
+import { useRouter } from "next/router";
+import { formatCurrency, formatDate } from "@/components/utils/formatHelper";
+import useApi from "@/components/utils/useApi";
+import QuotationReport from "@/components/UIElements/Modal/Reports/Quotation";
+import AccessDenied from "@/components/UIElements/Permission/AccessDenied";
+import { Search, StyledInputBase } from "@/styles/main/search-styles";
+import IsPermissionEnabled from "@/components/utils/IsPermissionEnabled";
+import SortableTableCell from "@/components/UIElements/Table/SortableTableCell";
+import { nextSortState, sortRows } from "@/components/utils/listSort";
+
+const Quotation = () => {
+  const cId = sessionStorage.getItem("category")
+  const { navigate, create, update, remove, print } = IsPermissionEnabled(cId);
+  const [quotations, setQuotations] = useState([]);
+  const [page, setPage] = useState(0);
+  const [rowsPerPage, setRowsPerPage] = useState(10);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [sort, setSort] = useState({ sortBy: "", sortDirection: "asc" });
+  const router = useRouter();
+  const pageBeforeSearchRef = useRef(0);
+
+  const navigateToCreate = () => {
+    router.push({
+      pathname: "/inventory/quotation/create-quotation",
+    });
+  };
+
+  const {
+    data: quotationList,
+    loading: loading,
+    error: error,
+  } = useApi("/Quotation/GetAllQuotation");
+
+  useEffect(() => {
+    if (quotationList) {
+      setQuotations(quotationList);
+    }
+  }, [quotationList]);
+
+  const filteredData = useMemo(
+    () =>
+      quotations.filter(
+        (item) =>
+          item.customerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          item.documentNo.toLowerCase().includes(searchTerm.toLowerCase())
+      ),
+    [quotations, searchTerm]
+  );
+
+  const sortedData = useMemo(
+    () =>
+      sortRows(filteredData, sort, {
+        documentDate: (item) => item.documentDate || "",
+        documentNo: (item) => item.documentNo || "",
+        warehouseName: (item) => item.warehouseName || "",
+        netTotal: (item) => Number(item.netTotal) || 0,
+        customerName: (item) => item.customerName || "",
+        remark: (item) => item.remark || "",
+      }),
+    [filteredData, sort]
+  );
+
+  const handleSortChange = (sortKey) => {
+    setSort((current) => nextSortState(current, sortKey));
+    setPage(0);
+  };
+
+  const handleChangePage = (event, newPage) => {
+    setPage(newPage);
+  };
+
+  const handleChangeRowsPerPage = (event) => {
+    const size = parseInt(event.target.value, 10);
+    const maxPage = Math.max(0, Math.ceil(filteredData.length / size) - 1);
+    const newPage = Math.min(page, maxPage);
+    setRowsPerPage(size);
+    setPage(newPage);
+  };
+
+  const handleSearchChange = (event) => {
+    const value = event.target.value;
+    const wasEmpty = !searchTerm.trim();
+    const isEmpty = !value.trim();
+
+    if (wasEmpty && !isEmpty) {
+      pageBeforeSearchRef.current = page;
+    }
+
+    let targetPage = page;
+    if (!isEmpty) {
+      targetPage = 0;
+    } else if (!wasEmpty) {
+      targetPage = pageBeforeSearchRef.current;
+    }
+
+    setSearchTerm(value);
+    setPage(targetPage);
+  };
+
+  const paginatedData = sortedData.slice(
+    page * rowsPerPage,
+    page * rowsPerPage + rowsPerPage
+  );
+
+  if (!navigate) {
+    return <AccessDenied />;
+  }
+
+  return (
+    <>
+      <ToastContainer />
+      <div className={styles.pageTitle}>
+        <h1>Quotation</h1>
+        <ul>
+          <li>
+            <Link href="/inventory/quotation">Quotation</Link>
+          </li>
+        </ul>
+      </div>
+
+      <Grid
+        container
+        rowSpacing={1}
+        columnSpacing={{ xs: 1, sm: 1, md: 1, lg: 1, xl: 2 }}
+      >
+        <Grid item xs={12} lg={4}>
+          <Search className="search-form">
+            <StyledInputBase
+              placeholder="Search here.."
+              inputProps={{ "aria-label": "search" }}
+              value={searchTerm}
+              onChange={handleSearchChange}
+            />
+          </Search>
+        </Grid>
+        <Grid
+          item
+          xs={12}
+          lg={8}
+          mb={1}
+          display="flex"
+          justifyContent="end"
+        >
+          {create ? <Button variant="outlined" onClick={navigateToCreate}>
+            + Add New
+          </Button> : ""}
+        </Grid>
+
+        <Grid item xs={12}>
+          <TableContainer component={Paper}>
+            <Table aria-label="quotation table" className="dark-table">
+              <TableHead>
+                <TableRow>
+                  <TableCell>#</TableCell>
+                  <SortableTableCell label="Quotation Date" sortKey="documentDate" sortBy={sort.sortBy} sortDirection={sort.sortDirection} onSort={handleSortChange} />
+                  <SortableTableCell label="Quotation No" sortKey="documentNo" sortBy={sort.sortBy} sortDirection={sort.sortDirection} onSort={handleSortChange} />
+                  <SortableTableCell label="Warehouse" sortKey="warehouseName" sortBy={sort.sortBy} sortDirection={sort.sortDirection} onSort={handleSortChange} />
+                  <SortableTableCell label="Net Total (Rs)" sortKey="netTotal" sortBy={sort.sortBy} sortDirection={sort.sortDirection} onSort={handleSortChange} />
+                  <SortableTableCell label="Customer" sortKey="customerName" sortBy={sort.sortBy} sortDirection={sort.sortDirection} onSort={handleSortChange} />
+                  <SortableTableCell label="Remark" sortKey="remark" sortBy={sort.sortBy} sortDirection={sort.sortDirection} onSort={handleSortChange} />
+                  <TableCell align="right">Action</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {paginatedData.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={7} align="center">
+                      <Typography color="error">
+                        No Quotations Available
+                      </Typography>
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  paginatedData.map((item, index) => (
+                    <TableRow key={item.id}>
+                      <TableCell>{page * rowsPerPage + index + 1}</TableCell>
+                      <TableCell>{formatDate(item.documentDate)}</TableCell>
+                      <TableCell>{item.documentNo}</TableCell>
+                      <TableCell>{item.warehouseName}</TableCell>
+                      <TableCell>{formatCurrency(item.netTotal)}</TableCell>
+                      <TableCell>{item.customerName}</TableCell>
+                      <TableCell>{item.remark}</TableCell>
+                      <TableCell align="right">
+                        {print ? <QuotationReport quotation={item} /> : ""}                        
+                      </TableCell>
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+            <TablePagination
+              rowsPerPageOptions={[5, 10, 25]}
+              component="div"
+              count={filteredData.length}
+              rowsPerPage={rowsPerPage}
+              page={page}
+              onPageChange={handleChangePage}
+              onRowsPerPageChange={handleChangeRowsPerPage}
+            />
+          </TableContainer>
+        </Grid>
+      </Grid>
+    </>
+  );
+};
+
+export default Quotation;

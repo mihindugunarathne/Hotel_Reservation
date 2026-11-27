@@ -1,0 +1,2844 @@
+import React, { useEffect, useMemo, useState, useRef } from "react";
+import {
+  Checkbox,
+  FormControlLabel,
+  Grid,
+  IconButton,
+  Tooltip,
+  Typography,
+  Tabs,
+  Tab,
+  Select,
+  InputLabel,
+} from "@mui/material";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Modal from "@mui/material/Modal";
+import MenuItem from "@mui/material/MenuItem";
+import FormControl from "@mui/material/FormControl";
+import TextField from "@mui/material/TextField";
+import { Field, Form, Formik } from "formik";
+import * as Yup from "yup";
+import BASE_URL from "Base/api";
+import { useRouter } from "next/router";
+import { toast } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
+import BorderColorIcon from "@mui/icons-material/BorderColor";
+import CloudUploadIcon from "@mui/icons-material/CloudUpload";
+import DeleteIcon from "@mui/icons-material/Delete";
+import DownloadIcon from "@mui/icons-material/Download";
+import AddIcon from "@mui/icons-material/Add";
+import { isItemCodeAvailable } from "@/components/utils/validateItemCode";
+import IsAppSettingEnabled from "@/components/utils/IsAppSettingEnabled";
+import {
+  parseItemWebDetailDescription,
+  mergeItemWebDetailDescription,
+} from "@/components/utils/itemWebDetailDescription";
+import ItemTypeSelector, { mapItemToSelectorValues } from "@/components/Items/ItemTypeSelector";
+import StockCountScheduleFields, {
+  STOCK_COUNT_FREQUENCY,
+  getDefaultStockCountSchedule,
+  validateStockCountSchedule,
+} from "@/components/UIElements/StockCountScheduleFields";
+
+/** Digits with optional international + (E.164). + may be leading or after separators, e.g. (+94) 771. */
+function sanitizeSupplierMobileInput(raw) {
+  const s = String(raw ?? "").trim();
+  const hasPlus = /[+\uFF0B]/.test(s);
+  const digits = s.replace(/\D/g, "");
+  if (!digits) {
+    return hasPlus ? "+" : "";
+  }
+  return hasPlus ? `+${digits}` : digits;
+}
+
+// Controlled Category Modal Component
+const CreateCategoryModal = ({ open, onClose, fetchItems, IsEcommerceWebSiteAvailable }) => {
+  const [image, setImage] = useState("");
+  const [file, setFile] = useState(null);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    if (open) {
+      setTimeout(() => {
+        if (inputRef.current) {
+          inputRef.current.focus();
+        }
+      }, 100);
+    } else {
+      setImage("");
+      setFile(null);
+    }
+  }, [open]);
+
+  const handleSubmit = (values) => {
+    const formData = new FormData();
+    formData.append("Name", values.Name);
+    formData.append("IsActive", values.IsActive);
+    formData.append("IsWebView", values.IsWebView);
+    formData.append("File", file ? file : null);
+
+    fetch(`${BASE_URL}/Category/CreateCategory`, {
+      method: "POST",
+      body: formData,
+      headers: {
+        'Authorization': `Bearer ${localStorage.getItem("token")}`
+      },
+    })
+      .then((response) => response.json())
+      .then((data) => {
+        if (data.statusCode == 200) {
+          toast.success(data.message);
+          onClose();
+          const newId =
+            data.result?.id ??
+            data.result?.Id ??
+            data.Result?.id ??
+            data.Result?.Id;
+          if (fetchItems) fetchItems(newId);
+        } else {
+          toast.error(data.message);
+        }
+      })
+      .catch((error) => {
+        toast.error(error.message || '');
+      });
+  };
+
+  if (!open) return null;
+
+  return (
+    <Modal open={open} onClose={onClose}>
+      <Box sx={style} className="bg-black">
+        <Formik
+          initialValues={{
+            Name: "",
+            IsActive: true,
+            IsWebView: false,
+          }}
+          validationSchema={Yup.object().shape({
+            Name: Yup.string().required("Category Name is required"),
+          })}
+          onSubmit={handleSubmit}
+        >
+          {({ errors, touched, values, setFieldValue }) => (
+            <Form>
+              <Box mt={2}>
+                <Grid container>
+                  <Grid item xs={12}>
+                    <Typography variant="h5" sx={{ fontWeight: "500", mb: "12px" }}>
+                      Add Category
+                    </Typography>
+                  </Grid>
+                  <Grid item xs={12}>
+                    <Typography as="h5" sx={{ fontWeight: "500", fontSize: "14px", mb: "12px" }}>
+                      Category Name
+                    </Typography>
+                    <Field
+                      as={TextField}
+                      fullWidth
+                      inputRef={inputRef}
+                      name="Name"
+                      error={touched.Name && Boolean(errors.Name)}
+                      helperText={touched.Name && errors.Name}
+                    />
+                  </Grid>
+                  <Grid item xs={12} lg={6} mt={2}>
+                    <Typography as="h5" sx={{ fontWeight: "500", fontSize: "14px", mb: "12px" }}>
+                      Category Image
+                    </Typography>
+                    <Button
+                      component="label"
+                      variant="contained"
+                      tabIndex={-1}
+                      startIcon={<CloudUploadIcon />}
+                    >
+                      Upload Image
+                      <input
+                        type="file"
+                        hidden
+                        onChange={(event) => {
+                          var file = event.target.files[0];
+                          setFile(file);
+                          setImage(URL.createObjectURL(file));
+                        }}
+                        multiple
+                      />
+                    </Button>
+                  </Grid>
+                  {image != "" && (
+                    <Grid item xs={12} lg={6} my={1} display="flex" justifyContent="center">
+                      <Box sx={{ p: 2, border: '1px solid #e5e5e5', borderRadius: '10px' }}>
+                        <Box sx={{ width: 150, height: 150, backgroundSize: 'cover', backgroundImage: `url(${image})` }}></Box>
+                      </Box>
+                    </Grid>
+                  )}
+                  <Grid item xs={12}>
+                    <Grid container spacing={1}>
+                      <Grid item xs={12} lg={6} mt={1}>
+                        <FormControlLabel
+                          control={
+                            <Field
+                              as={Checkbox}
+                              name="IsActive"
+                              checked={values.IsActive}
+                              onChange={() => setFieldValue("IsActive", !values.IsActive)}
+                            />
+                          }
+                          label="Active"
+                        />
+                      </Grid>
+                      {IsEcommerceWebSiteAvailable && (
+                        <Grid item xs={12} lg={6} mt={1}>
+                          <FormControlLabel
+                            control={
+                              <Field
+                                as={Checkbox}
+                                name="IsWebView"
+                                checked={values.IsWebView}
+                                onChange={() => setFieldValue("IsWebView", !values.IsWebView)}
+                              />
+                            }
+                            label="Show in web"
+                          />
+                        </Grid>
+                      )}
+                    </Grid>
+                  </Grid>
+                </Grid>
+              </Box>
+              <Box display="flex" justifyContent="space-between">
+                <Button type="submit" variant="contained" onClick={onClose} color="error" sx={{ mt: 2, textTransform: "capitalize", borderRadius: "8px", fontWeight: "500", fontSize: "13px", padding: "12px 20px", color: "#fff !important" }}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="contained" sx={{ mt: 2, textTransform: "capitalize", borderRadius: "8px", fontWeight: "500", fontSize: "13px", padding: "12px 20px", color: "#fff !important" }}>
+                  Save
+                </Button>
+              </Box>
+            </Form>
+          )}
+        </Formik>
+      </Box>
+    </Modal>
+  );
+};
+
+// Controlled SubCategory Modal Component
+const CreateSubCategoryModal = ({ open, onClose, fetchItems, IsEcommerceWebSiteAvailable, preselectedCategoryId }) => {
+  const [categoryList, setCategoryList] = useState([]);
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    if (open) {
+      fetchCategoryList();
+      setTimeout(() => {
+        if (inputRef.current) {
+          inputRef.current.focus();
+        }
+      }, 100);
+    }
+  }, [open]);
+
+  const fetchCategoryList = async () => {
+    try {
+      const response = await fetch(`${BASE_URL}/Category/GetAllCategory`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("token")}`,
+          "Content-Type": "application/json",
+        },
+      });
+      if (!response.ok) throw new Error("Failed");
+      const data = await response.json();
+      setCategoryList(data.result);
+    } catch (error) {
+      console.error("Error fetching:", error);
+    }
+  };
+
+  const handleSubmit = (values) => {
+    fetch(`${BASE_URL}/SubCategory/CreateSubCategory`, {
+      method: "POST",
+      body: JSON.stringify(values),
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${localStorage.getItem("token")}`,
+      },
+    })
+      .then((response) => response.json())
+      .then((data) => {
+        if (data.statusCode == 200) {
+          toast.success(data.message);
+          onClose();
+          if (fetchItems) fetchItems(data.result?.id);
+        } else {
+          toast.error(data.message);
+        }
+      })
+      .catch((error) => {
+        toast.error(error.message || "");
+      });
+  };
+
+  if (!open) return null;
+
+  return (
+    <Modal open={open} onClose={onClose}>
+      <Box sx={style} className="bg-black">
+        <Formik
+          initialValues={{
+            Name: "",
+            CategoryId: preselectedCategoryId || "",
+            IsActive: true,
+            IsWebView: false,
+          }}
+          validationSchema={Yup.object().shape({
+            Name: Yup.string().required("Sub Category Name is required"),
+            CategoryId: Yup.number().required("Category is required"),
+          })}
+          onSubmit={handleSubmit}
+        >
+          {({ errors, touched, values, setFieldValue }) => (
+            <Form>
+              <Box mt={2}>
+                <Grid container>
+                  <Grid item xs={12} mt={1}>
+                    <Typography as="h5" sx={{ fontWeight: "500", fontSize: "14px", mb: "12px" }}>
+                      Category
+                    </Typography>
+                    <FormControl fullWidth>
+                      <InputLabel id="category-select-label">Category</InputLabel>
+                      <Field
+                        as={Select}
+                        labelId="category-select-label"
+                        id="category-select"
+                        name="CategoryId"
+                        label="Category"
+                        value={values.CategoryId}
+                        onChange={(e) => setFieldValue("CategoryId", e.target.value)}
+                      >
+                        {categoryList.length === 0 ? (
+                          <MenuItem disabled color="error">No Categories Available</MenuItem>
+                        ) : (
+                          categoryList.map((category, index) => (
+                            <MenuItem disabled={!category.isActive} key={index} value={category.id}>
+                              {category.name} {!category.isActive && <span className="dangerBadge">Inactive</span>}
+                            </MenuItem>
+                          ))
+                        )}
+                      </Field>
+                      {touched.CategoryId && Boolean(errors.CategoryId) && (
+                        <Typography variant="caption" color="error">{errors.CategoryId}</Typography>
+                      )}
+                    </FormControl>
+                  </Grid>
+                  <Grid item xs={12} mt={1}>
+                    <Typography as="h5" sx={{ fontWeight: "500", fontSize: "14px", mb: "12px" }}>
+                      Sub Category Name
+                    </Typography>
+                    <Field
+                      as={TextField}
+                      fullWidth
+                      name="Name"
+                      inputRef={inputRef}
+                      error={touched.Name && Boolean(errors.Name)}
+                      helperText={touched.Name && errors.Name}
+                    />
+                  </Grid>
+                  <Grid item xs={12} lg={6} mt={1}>
+                    <FormControlLabel
+                      control={
+                        <Field
+                          as={Checkbox}
+                          name="IsActive"
+                          checked={values.IsActive}
+                          onChange={() => setFieldValue("IsActive", !values.IsActive)}
+                        />
+                      }
+                      label="Active"
+                    />
+                  </Grid>
+                  {IsEcommerceWebSiteAvailable && (
+                    <Grid item xs={12} lg={6} mt={1}>
+                      <FormControlLabel
+                        control={
+                          <Field
+                            as={Checkbox}
+                            name="IsWebView"
+                            checked={values.IsWebView}
+                            onChange={() => setFieldValue("IsWebView", !values.IsWebView)}
+                          />
+                        }
+                        label="Show in web"
+                      />
+                    </Grid>
+                  )}
+                </Grid>
+              </Box>
+              <Box display="flex" justifyContent="space-between">
+                <Button type="submit" variant="contained" onClick={onClose} color="error" sx={{ mt: 2, textTransform: "capitalize", borderRadius: "8px", fontWeight: "500", fontSize: "13px", padding: "12px 20px", color: "#fff !important" }}>
+                  Cancel
+                </Button>
+                <Button type="submit" variant="contained" sx={{ mt: 2, textTransform: "capitalize", borderRadius: "8px", fontWeight: "500", fontSize: "13px", padding: "12px 20px", color: "#fff !important" }}>
+                  Save
+                </Button>
+              </Box>
+            </Form>
+          )}
+        </Formik>
+      </Box>
+    </Modal>
+  );
+};
+
+// Controlled Supplier Modal Component
+const CreateSupplierModal = ({ open, onClose, fetchItems, isPOSSystem, banks, isBankRequired, chartOfAccounts }) => {
+  const [selectedBank, setSelectedBank] = useState();
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    if (open) {
+      setTimeout(() => {
+        if (inputRef.current) {
+          inputRef.current.focus();
+        }
+      }, 100);
+    }
+  }, [open]);
+
+  const handleSubmit = (values) => {
+    if (!selectedBank && isBankRequired) {
+      toast.warning("Please Select Bank");
+      return;
+    }
+    const payload = {
+      ...values,
+      FirstName: String(values.FirstName ?? "").trim(),
+      LastName: String(values.LastName ?? "").trim(),
+      MobileNo: sanitizeSupplierMobileInput(values.MobileNo),
+      BankId: selectedBank?.id || null,
+      BankName: selectedBank?.name || "",
+      BankAccountUserName: selectedBank?.accountUsername || "",
+      BankAccountNo: selectedBank?.accountNo || "",
+    };
+
+    fetch(`${BASE_URL}/Supplier/CreateSupplier`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${localStorage.getItem("token")}`,
+      },
+    })
+      .then((response) => response.json())
+      .then((data) => {
+        if (data.statusCode == 200) {
+          toast.success(data.message);
+          onClose();
+          if (fetchItems) fetchItems(data.result?.id);
+        } else {
+          toast.error(data.message);
+        }
+      })
+      .catch((error) => {
+        toast.error(error.message || "");
+      });
+  };
+
+  if (!open) return null;
+
+  return (
+    <Modal open={open} onClose={onClose}>
+      <Box sx={style} className="bg-black">
+        <Formik
+          key={String(open)}
+          initialValues={{
+            FirstName: "",
+            LastName: "",
+            Name: "",
+            MobileNo: "",
+            PayableAccount: null,
+            IsActive: true,
+          }}
+          validationSchema={Yup.object().shape({
+            FirstName: Yup.string()
+              .trim()
+              .required("First name is required")
+              .max(150, "Max 150 characters"),
+            LastName: Yup.string().max(150, "Max 150 characters"),
+            Name: Yup.string().required("Display name is required"),
+            MobileNo: Yup.string()
+              .required("Mobile No is required")
+              .matches(
+                /^\+?\d+$/,
+                "Use digits only; you may start with + for country code"
+              ),
+          })}
+          onSubmit={handleSubmit}
+        >
+          {({ errors, touched, values, setFieldValue }) => (
+            <Form>
+              <Box mt={2}>
+                <Grid spacing={1} container>
+                  <Grid item xs={12}>
+                    <Typography variant="h5" sx={{ fontWeight: "500", mb: "12px" }}>
+                      Add Supplier
+                    </Typography>
+                  </Grid>
+                  <Grid item xs={12} mt={1}>
+                    <Typography sx={{ fontWeight: "500", fontSize: "14px", mb: "5px" }}>
+                      First name
+                    </Typography>
+                    <Field
+                      as={TextField}
+                      fullWidth
+                      inputRef={inputRef}
+                      name="FirstName"
+                      size="small"
+                      error={touched.FirstName && Boolean(errors.FirstName)}
+                      helperText={touched.FirstName && errors.FirstName}
+                    />
+                  </Grid>
+                  <Grid item xs={12} mt={1}>
+                    <Typography sx={{ fontWeight: "500", fontSize: "14px", mb: "5px" }}>
+                      Last name
+                    </Typography>
+                    <Field
+                      as={TextField}
+                      fullWidth
+                      name="LastName"
+                      size="small"
+                      error={touched.LastName && Boolean(errors.LastName)}
+                      helperText={touched.LastName && errors.LastName}
+                    />
+                  </Grid>
+                  <Grid item xs={12} mt={1}>
+                    <Typography sx={{ fontWeight: "500", fontSize: "14px", mb: "5px" }}>
+                      Display name
+                    </Typography>
+                    <Field
+                      as={TextField}
+                      fullWidth
+                      name="Name"
+                      size="small"
+                      error={touched.Name && Boolean(errors.Name)}
+                      helperText={touched.Name && errors.Name}
+                    />
+                  </Grid>
+                  <Grid item xs={12} mt={1}>
+                    <Typography sx={{ fontWeight: "500", fontSize: "14px", mb: "5px" }}>
+                      Mobile No
+                    </Typography>
+                    <Field name="MobileNo">
+                      {({ field, meta }) => (
+                        <TextField
+                          fullWidth
+                          name={field.name}
+                          value={field.value}
+                          onBlur={field.onBlur}
+                          onChange={(e) =>
+                            setFieldValue("MobileNo", sanitizeSupplierMobileInput(e.target.value))
+                          }
+                          size="small"
+                          inputProps={{ inputMode: "tel", autoComplete: "tel" }}
+                          error={meta.touched && Boolean(meta.error)}
+                          helperText={meta.touched && meta.error}
+                        />
+                      )}
+                    </Field>
+                  </Grid>
+                  {isPOSSystem && (
+                    <Grid item xs={12} mt={1}>
+                      <Typography sx={{ fontWeight: 500, fontSize: "14px", mb: "5px" }}>Email</Typography>
+                      <Field as={TextField} fullWidth name="Email" size="small" />
+                    </Grid>
+                  )}
+                  {isBankRequired && (
+                    <Grid item xs={12} mt={1}>
+                      <Typography sx={{ fontWeight: 500, fontSize: "14px", mb: "5px" }}>Bank</Typography>
+                      <Select
+                        size="small"
+                        fullWidth
+                        onChange={(e) => {
+                          const selected = banks.find((bank) => bank.id === e.target.value);
+                          setSelectedBank(selected);
+                        }}
+                      >
+                        {banks.length === 0 ? (
+                          <MenuItem disabled>No Data Available</MenuItem>
+                        ) : (
+                          banks.map((bank, index) => (
+                            <MenuItem key={index} value={bank.id}>
+                              {bank.name} - {bank.accountUsername} ({bank.accountNo})
+                            </MenuItem>
+                          ))
+                        )}
+                      </Select>
+                    </Grid>
+                  )}
+                  <Grid item xs={12} mt={1}>
+                    <Typography sx={{ fontWeight: "500", fontSize: "14px", mb: "5px" }}>
+                      Payable Account
+                    </Typography>
+                    <FormControl fullWidth>
+                      <Field
+                        as={TextField}
+                        select
+                        fullWidth
+                        name="PayableAccount"
+                        size="small"
+                        onChange={(e) => setFieldValue("PayableAccount", e.target.value)}
+                      >
+                        {chartOfAccounts.length === 0 ? (
+                          <MenuItem disabled>No Accounts Available</MenuItem>
+                        ) : (
+                          chartOfAccounts.map((acc, index) => (
+                            <MenuItem key={index} value={acc.id}>
+                              {acc.code} - {acc.description}
+                            </MenuItem>
+                          ))
+                        )}
+                      </Field>
+                    </FormControl>
+                  </Grid>
+                  <Grid item xs={12} mt={1}>
+                    <FormControlLabel
+                      control={
+                        <Field
+                          as={Checkbox}
+                          name="IsActive"
+                          checked={values.IsActive}
+                          onChange={() => setFieldValue("IsActive", !values.IsActive)}
+                        />
+                      }
+                      label="Active"
+                    />
+                  </Grid>
+                </Grid>
+              </Box>
+              <Box display="flex" justifyContent="space-between">
+                <Button variant="contained" color="error" onClick={onClose} size="small">Cancel</Button>
+                <Button type="submit" variant="contained" size="small">Save</Button>
+              </Box>
+            </Form>
+          )}
+        </Formik>
+      </Box>
+    </Modal>
+  );
+};
+
+// Controlled UOM Modal Component
+const CreateUOMModal = ({ open, onClose, fetchItems }) => {
+  const inputRef = useRef(null);
+
+  useEffect(() => {
+    if (open) {
+      setTimeout(() => {
+        if (inputRef.current) {
+          inputRef.current.focus();
+        }
+      }, 100);
+    }
+  }, [open]);
+
+  const handleSubmit = (values) => {
+    const payload = {
+      ...values,
+      Value: Math.max(0, Number(values.Value) || 0),
+    };
+    fetch(`${BASE_URL}/UnitOfMeasure/CreateUnitOfMeasure`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${localStorage.getItem("token")}`,
+      },
+    })
+      .then((response) => response.json())
+      .then((data) => {
+        if (data.statusCode == 200) {
+          toast.success(data.message);
+          onClose();
+          if (fetchItems) fetchItems(data.result?.id);
+        } else {
+          toast.error(data.message);
+        }
+      })
+      .catch((error) => {
+        toast.error(error.message || "");
+      });
+  };
+
+  if (!open) return null;
+
+  return (
+    <Modal open={open} onClose={onClose}>
+      <Box sx={style} className="bg-black">
+        <Formik
+          initialValues={{
+            Description: "",
+            Name: "",
+            Value: 0,
+            IsActive: true,
+          }}
+          validationSchema={Yup.object().shape({
+            Description: Yup.string().required("Description is required"),
+            Name: Yup.string().required("Name is required"),
+            Value: Yup.number()
+              .typeError("Value must be a number")
+              .min(0, "Value cannot be negative")
+              .required("Value is required"),
+          })}
+          onSubmit={handleSubmit}
+        >
+          {({ errors, touched, values, setFieldValue }) => (
+            <Form>
+              <Box>
+                <Grid spacing={1} container>
+                  <Grid item xs={12}>
+                    <Typography variant="h5" sx={{ fontWeight: "500", mb: "12px" }}>
+                      Add Unit of Measure
+                    </Typography>
+                  </Grid>
+                  <Grid item xs={12} mt={1}>
+                    <Typography sx={{ fontWeight: "500", fontSize: "14px", mb: "5px" }}>Name</Typography>
+                    <Field
+                      as={TextField}
+                      fullWidth
+                      name="Name"
+                      size="small"
+                      inputRef={inputRef}
+                      error={touched.Name && Boolean(errors.Name)}
+                      helperText={touched.Name && errors.Name}
+                    />
+                  </Grid>
+                  <Grid item xs={12} mt={1}>
+                    <Typography sx={{ fontWeight: "500", fontSize: "14px", mb: "5px" }}>Description</Typography>
+                    <Field
+                      as={TextField}
+                      fullWidth
+                      name="Description"
+                      size="small"
+                      error={touched.Description && Boolean(errors.Description)}
+                      helperText={touched.Description && errors.Description}
+                    />
+                  </Grid>
+                  <Grid item xs={12} mt={1}>
+                    <Typography sx={{ fontWeight: "500", fontSize: "14px", mb: "5px" }}>Value</Typography>
+                    <Field name="Value">
+                      {({ field, meta, form }) => (
+                        <TextField
+                          fullWidth
+                          type="number"
+                          name={field.name}
+                          value={field.value === "" || field.value === undefined ? "" : field.value}
+                          onBlur={field.onBlur}
+                          onChange={(e) => {
+                            const raw = e.target.value;
+                            if (raw === "") {
+                              form.setFieldValue("Value", "");
+                              return;
+                            }
+                            const n = Number(raw);
+                            if (!Number.isNaN(n)) {
+                              form.setFieldValue("Value", Math.max(0, n));
+                            }
+                          }}
+                          size="small"
+                          inputProps={{ min: 0, step: "any" }}
+                          error={meta.touched && Boolean(meta.error)}
+                          helperText={meta.touched && meta.error}
+                        />
+                      )}
+                    </Field>
+                  </Grid>
+                  <Grid item xs={12} mt={1}>
+                    <FormControlLabel
+                      control={
+                        <Field
+                          as={Checkbox}
+                          name="IsActive"
+                          checked={values.IsActive}
+                          onChange={() => setFieldValue("IsActive", !values.IsActive)}
+                        />
+                      }
+                      label="Active"
+                    />
+                  </Grid>
+                </Grid>
+              </Box>
+              <Box display="flex" mt={2} justifyContent="space-between">
+                <Button variant="contained" color="error" onClick={onClose} size="small">Cancel</Button>
+                <Button type="submit" variant="contained" size="small">Save</Button>
+              </Box>
+            </Form>
+          )}
+        </Formik>
+      </Box>
+    </Modal>
+  );
+};
+
+const style = {
+  position: "absolute",
+  top: "50%",
+  left: "50%",
+  transform: "translate(-50%, -50%)",
+  width: { lg: 700, xs: 350 },
+  bgcolor: "background.paper",
+  boxShadow: 24,
+  p: 2,
+};
+
+function transformEmptyToUndefinedNumber(orig) {
+  if (orig === "" || orig === null || orig === undefined) return undefined;
+  const n = Number(orig);
+  return Number.isNaN(n) ? orig : n;
+}
+
+/** Coerce API ids to numbers for MUI Select MenuItem matching. */
+function toSelectValue(v) {
+  if (v == null || v === "") return "";
+  const n = Number(v);
+  return Number.isFinite(n) ? n : "";
+}
+
+/** Maps list row / GetItemById payload onto Edit Item Formik shape. */
+function mapApiItemToEditFormValues(src) {
+  if (!src) return null;
+  const pick = (camel, pascal) => src[camel] ?? src[pascal];
+  const rawDesc = pick("description", "Description") || "";
+  const parsed = parseItemWebDetailDescription(rawDesc);
+  const typeSlice = mapItemToSelectorValues(src);
+  const reorderRaw = pick("reorderLevel", "ReorderLevel");
+  let reorderLevel = null;
+  if (reorderRaw != null && reorderRaw !== "") {
+    const n = Number(reorderRaw);
+    reorderLevel = Number.isNaN(n) ? null : Math.max(0, n);
+  }
+  return {
+    Id: toSelectValue(pick("id", "Id")),
+    Name: pick("name", "Name") || "",
+    Code: pick("code", "Code") || "",
+    AveragePrice: pick("averagePrice", "AveragePrice") || null,
+    WholesalePrice: pick("wholesalePrice", "WholesalePrice") ?? null,
+    WholesaleMinimumQuantity:
+      pick("wholesaleMinimumQuantity", "WholesaleMinimumQuantity") ?? null,
+    CategoryId: toSelectValue(pick("categoryId", "CategoryId")),
+    SubCategoryId: toSelectValue(pick("subCategoryId", "SubCategoryId")),
+    ShipmentTarget: (() => {
+      const v = pick("shipmentTarget", "ShipmentTarget");
+      if (v == null || v === "") return null;
+      const n = Number(v);
+      return Number.isNaN(n) ? null : n;
+    })(),
+    ReorderLevel: reorderLevel,
+    DisplayOrder: (() => {
+      const v = pick("displayOrder", "DisplayOrder");
+      if (v == null || v === "") return null;
+      const n = Number(v);
+      return Number.isNaN(n) ? null : Math.max(0, n);
+    })(),
+    Supplier: toSelectValue(pick("supplier", "Supplier")),
+    UOM: toSelectValue(pick("uom", "UOM")),
+    Barcode: pick("barcode", "Barcode") || null,
+    CurrencyId: toSelectValue(pick("currencyId", "CurrencyId")) || null,
+    CostAccount: toSelectValue(pick("costAccount", "CostAccount")) || null,
+    AssetsAccount: toSelectValue(pick("assetsAccount", "AssetsAccount")) || null,
+    IncomeAccount: toSelectValue(pick("incomeAccount", "IncomeAccount")) || null,
+    IsActive: pick("isActive", "IsActive") ?? true,
+    IsNonInventoryItem: pick("isNonInventoryItem", "IsNonInventoryItem") ?? false,
+    HasSerialNumbers: pick("hasSerialNumbers", "HasSerialNumbers") ?? false,
+    IsWebView: pick("isWebView", "IsWebView") ?? false,
+    IsUpcoming: pick("isUpcoming", "IsUpcoming") || false,
+    IsOutOfStock: pick("isOutOfStock", "IsOutOfStock") || false,
+    IsItemEndInvolve: pick("isItemEndInvolve", "IsItemEndInvolve") || false,
+    StockMethod: toSelectValue(pick("stockMethod", "StockMethod")) || 1,
+    Description: parsed.plain,
+    ItemWebFeatures: parsed.features,
+    ItemWebSpecifications: parsed.specifications,
+    ItemWebWarranty: parsed.warranty,
+    ItemTypeId: typeSlice.ItemTypeId,
+    IsAllVariantsSamePrice: typeSlice.IsAllVariantsSamePrice,
+    FeatureSelections: typeSlice.FeatureSelections,
+  };
+}
+
+function getItemsApiErrorMessage(response, data) {
+  if (data?.errors) {
+    return Object.entries(data.errors)
+      .map(([field, msgs]) => `${field}: ${Array.isArray(msgs) ? msgs.join(", ") : msgs}`)
+      .join("; ");
+  }
+  return (
+    data?.message ??
+    data?.Message ??
+    data?.title ??
+    `Server error (${response?.status ?? "unknown"})`
+  );
+}
+
+function buildItemsValidationSchema(
+  isSubCategoryNotRequired,
+  isUOMNotRequired,
+  excludeItemId,
+  originalCode
+) {
+  const subCatField = isSubCategoryNotRequired
+    ? Yup.mixed().nullable().transform((_, orig) =>
+        orig === "" || orig === null || orig === undefined ? null : Number(orig))
+    : Yup.number()
+        .transform((_, orig) => transformEmptyToUndefinedNumber(orig))
+        .required("Sub Category is required");
+  const uomField = isUOMNotRequired
+    ? Yup.mixed().nullable().transform((_, orig) =>
+        orig === "" || orig === null || orig === undefined ? null : Number(orig))
+    : Yup.number()
+        .transform((_, orig) => transformEmptyToUndefinedNumber(orig))
+        .required("Unit of Measure is required");
+
+  return Yup.object().shape({
+    Name: Yup.string().required("Item Name is required"),
+    Code: Yup.string()
+      .required("Item Code is required")
+      .test(
+        "unique-item-code",
+        "This item code is already assigned to another item",
+        async function (value) {
+          if (!value || !String(value).trim()) {
+            return true;
+          }
+          const currentId = this.parent?.Id ?? excludeItemId;
+          const nextCode = String(value).trim().toUpperCase();
+          const currentCode = String(originalCode || "").trim().toUpperCase();
+          if (currentId && currentCode && nextCode === currentCode) {
+            return true;
+          }
+          const result = await isItemCodeAvailable(value, currentId);
+          return result.available;
+        }
+      ),
+    CategoryId: Yup.number().required("Category is required"),
+    SubCategoryId: subCatField,
+    Supplier: Yup.number()
+      .transform((_, orig) => transformEmptyToUndefinedNumber(orig))
+      .required("Supplier is required"),
+    UOM: uomField,
+    Description: Yup.string().nullable(),
+    ReorderLevel: Yup.mixed()
+      .nullable()
+      .test(
+        "reorder-non-negative",
+        "Reorder Level cannot be negative",
+        (val) => {
+          if (val === null || val === undefined || val === "") return true;
+          const n = Number(val);
+          if (Number.isNaN(n)) return false;
+          return n >= 0;
+        }
+      ),
+    DisplayOrder: Yup.number()
+      .transform((_, orig) => transformEmptyToUndefinedNumber(orig))
+      .min(0, "Display Order cannot be negative")
+      .required("Display Order is required"),
+  });
+}
+
+export default function EditItems({
+  fetchItems,
+  item,
+  isPOSSystem,
+  uoms,
+  isGarmentSystem,
+  chartOfAccounts,
+  barcodeEnabled,
+  IsEcommerceWebSiteAvailable,
+  onDuplicateRequest,
+  canDuplicate = false,
+  approve1 = false,
+  isSubCategoryNotRequired = false,
+  isUOMNotRequired = false,
+  showItemWebDetailFields = false,
+  upcomingMode = false,
+}) {
+  const validationSchema = useMemo(
+    () =>
+      buildItemsValidationSchema(
+        !!isSubCategoryNotRequired,
+        !!isUOMNotRequired,
+        item.id ?? item.Id,
+        item.code ?? item.Code
+      ),
+    [isSubCategoryNotRequired, isUOMNotRequired, item.id, item.Id, item.code, item.Code]
+  );
+  const router = useRouter();
+  const { data: isItemEndInvolveEnable } = IsAppSettingEnabled("IsItemEndInvolveToShiftEndEnable");
+  const { data: enableItemTypeFilter } = IsAppSettingEnabled("EnableItemTypeFilter");
+  const [open, setOpen] = React.useState(false);
+  const [formInitialValues, setFormInitialValues] = useState(() =>
+    mapApiItemToEditFormValues(item)
+  );
+  const [subImages, setSubImages] = useState([]); // { id, preview|imgUrl, file?, price, description, isExisting }
+  const [subImageIdsToRemove, setSubImageIdsToRemove] = useState([]);
+  const subImageInputRef = useRef(null);
+  const [stockCountSchedule, setStockCountSchedule] = useState(
+    getDefaultStockCountSchedule()
+  );
+
+  const fetchStockCountSchedule = async () => {
+    try {
+      const res = await fetch(
+        `${BASE_URL}/Items/GetStockCountScheduleByItemId?itemId=${item.id}`,
+        {
+          headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+        }
+      );
+      if (!res.ok) throw new Error("Failed to fetch schedule");
+      const data = await res.json();
+      const s = data.result;
+      setStockCountSchedule({
+        frequency: s?.frequency ?? STOCK_COUNT_FREQUENCY.DAILY,
+        dayOfMonth: s?.dayOfMonth ?? "",
+        month: s?.scheduleMonth ?? "",
+        day: s?.scheduleDay ?? "",
+        startDay: s?.startDayOfWeek ?? "",
+        endDay: s?.endDayOfWeek ?? "",
+      });
+    } catch {
+      setStockCountSchedule(getDefaultStockCountSchedule());
+    }
+  };
+
+  const applyItemToForm = (row) => {
+    // Prefer list-row supplier/uom/id when detail payload omits them.
+    const merged = {
+      ...item,
+      ...row,
+      id: row?.id ?? row?.Id ?? item.id,
+      Id: row?.id ?? row?.Id ?? item.id,
+      supplier: row?.supplier ?? row?.Supplier ?? item.supplier,
+      Supplier: row?.supplier ?? row?.Supplier ?? item.supplier,
+      uom: row?.uom ?? row?.UOM ?? item.uom,
+      UOM: row?.uom ?? row?.UOM ?? item.uom,
+      stockMethod: row?.stockMethod ?? row?.StockMethod ?? item.stockMethod,
+      categoryId: row?.categoryId ?? row?.CategoryId ?? item.categoryId,
+      subCategoryId: row?.subCategoryId ?? row?.SubCategoryId ?? item.subCategoryId,
+    };
+    setFormInitialValues(mapApiItemToEditFormValues(merged));
+  };
+
+  const handleOpen = async () => {
+    // Seed from list row first so Supplier/UOM show immediately.
+    applyItemToForm(item);
+    setSubImages([]);
+    setSubImageIdsToRemove([]);
+    setSelectedImage(item.productImage != "" ? item.productImage : null);
+    setSelectedFile(null);
+    setTabValue(0);
+    setOpen(true);
+    fetchStockCountSchedule();
+    try {
+      const res = await fetch(`${BASE_URL}/Items/GetItemById?id=${item.id}`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+      });
+      const data = await res.json();
+      const full = data.result ?? data.Result ?? null;
+      const row =
+        full && typeof full === "object" && (full.id != null || full.Id != null)
+          ? full
+          : item;
+      applyItemToForm(row);
+      const subImgs = row?.itemSubImages ?? row?.ItemSubImages ?? [];
+      if (subImgs?.length) {
+        const existing = subImgs.map((s) => ({
+          id: s.id ?? s.Id,
+          imgUrl: s.imgUrl ?? s.ImgUrl ?? "",
+          price: s.price ?? s.Price ?? "",
+          description: s.description ?? s.Description ?? "",
+          isOutOfStock: !!(s.isOutOfStock ?? s.IsOutOfStock),
+          isExisting: true,
+        }));
+        setSubImages(existing);
+      } else {
+        setSubImages([]);
+      }
+      setSubImageIdsToRemove([]);
+      const img = row?.productImage ?? row?.ProductImage ?? item.productImage;
+      setSelectedImage(img != "" && img != null ? img : null);
+    } catch {
+      applyItemToForm(item);
+      setSubImages([]);
+      setSubImageIdsToRemove([]);
+    }
+  };
+  const handleClose = () => {
+    setSubImages((prev) => {
+      prev.forEach((p) => p.preview && URL.revokeObjectURL(p.preview));
+      return [];
+    });
+    setSubImageIdsToRemove([]);
+    setFormInitialValues(mapApiItemToEditFormValues(item));
+    setOpen(false);
+  };
+  const handleDuplicateItem = () => {
+    if (!canDuplicate) {
+      toast.error("You do not have permission to create items.");
+      return;
+    }
+    localStorage.setItem("duplicateItemId", String(item.id));
+    handleClose();
+    if (onDuplicateRequest) {
+      onDuplicateRequest();
+    } else {
+      router.push({
+        pathname: "/master/items/",
+        query: { duplicate: "1", t: String(Date.now()) },
+      });
+    }
+    toast.info("Review the duplicate item and click Save to create a new item.");
+  };
+  const [selectedCat, setSelectedCat] = useState();
+  const [categoryList, setCategoryList] = useState([]);
+  const [subCategoryList, setSubCategoryList] = useState([]);
+  const [supplierList, setSupplierList] = useState([]);
+  const [currencyList, setCurrencyList] = useState([]);
+  const [catId, setCatId] = useState(item.categoryId);
+  const [tabValue, setTabValue] = useState(0);
+  const [selectedImage, setSelectedImage] = useState(null);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [createCategoryOpen, setCreateCategoryOpen] = useState(false);
+  const [createSubCategoryOpen, setCreateSubCategoryOpen] = useState(false);
+  const [createSupplierOpen, setCreateSupplierOpen] = useState(false);
+  const [createUOMOpen, setCreateUOMOpen] = useState(false);
+  const [uomList, setUomList] = useState(uoms || []);
+
+  const fetchSupplierList = async () => {
+    try {
+      const response = await fetch(`${BASE_URL}/Supplier/GetAllSupplier`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("token")}`,
+          "Content-Type": "application/json",
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to fetch Supplier List");
+      }
+
+      const data = await response.json();
+      setSupplierList(data.result);
+    } catch (error) {
+      console.error("Error fetching Supplier List:", error);
+    }
+  };
+  const fetchCategoryList = async () => {
+    try {
+      const response = await fetch(`${BASE_URL}/Category/GetAllCategory`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("token")}`,
+          "Content-Type": "application/json",
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to fetch");
+      }
+
+      const data = await response.json();
+      setCategoryList(data.result);
+    } catch (error) {
+      console.error("Error", error);
+    }
+  };
+
+  const fetchSubCategoryList = async (categoryIdOverride) => {
+    try {
+      const response = await fetch(
+        `${BASE_URL}/SubCategory/GetAllSubCategory`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${localStorage.getItem("token")}`,
+            "Content-Type": "application/json",
+          },
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error("Failed to fetch");
+      }
+
+      const data = await response.json();
+      const id =
+        categoryIdOverride !== undefined &&
+        categoryIdOverride !== null &&
+        categoryIdOverride !== ""
+          ? categoryIdOverride
+          : catId;
+      const filteredItems = data.result.filter(
+        (item) => item.categoryId == id
+      );
+      setSubCategoryList(filteredItems);
+    } catch (error) {
+      console.error("Error:", error);
+    }
+  };
+
+  const fetchCurrencyList = async () => {
+    try {
+      const response = await fetch(`${BASE_URL}/Currency/GetAllCurrency?SkipCount=0&MaxResultCount=1000&Search=null`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("token")}`,
+          "Content-Type": "application/json",
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to fetch Currency List");
+      }
+
+      const data = await response.json();
+      // Extract currencies from paginated response
+      let currencies = [];
+      if (data.result && data.result.items) {
+        currencies = data.result.items;
+      } else if (Array.isArray(data.result)) {
+        currencies = data.result;
+      }
+      
+      // Filter only active currencies
+      setCurrencyList(currencies.filter(currency => currency.isActive !== false));
+    } catch (error) {
+      console.error("Error fetching Currency List:", error);
+    }
+  };
+
+  useEffect(() => {
+    setCatId(item.categoryId);
+    setSelectedCat(item.categoryId);
+    fetchCategoryList();
+    fetchSupplierList();
+    fetchSubCategoryList(item.categoryId);
+    fetchCurrencyList();
+    fetchUOMList();
+    setSelectedImage(item.productImage != "" ? item.productImage : null);
+  }, [item]);
+
+  useEffect(() => {
+    // Update UOM list when prop changes
+    if (uoms && uoms.length > 0) {
+      setUomList(uoms);
+    }
+  }, [uoms]);
+
+  const fetchUOMList = async () => {
+    try {
+      const response = await fetch(`${BASE_URL}/UnitOfMeasure/GetAllUnitOfMeasure`, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("token")}`,
+          "Content-Type": "application/json",
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to fetch UOM list");
+      }
+
+      const data = await response.json();
+      setUomList(data.result || []);
+    } catch (error) {
+      console.error("Error fetching UOM list:", error);
+    }
+  };
+
+  const handleCategorySelect = (event) => {
+    const v = event.target.value;
+    setSelectedCat(v);
+    setCatId(v);
+    fetchSubCategoryList(v);
+  };
+
+  const handleTabChange = (event, newValue) => {
+    setTabValue(newValue);
+  };
+
+  const handleImageUpload = (event) => {
+    const file = event.target.files[0];
+    if (file) {
+      const imageUrl = URL.createObjectURL(file);
+      setSelectedImage(imageUrl);
+      setSelectedFile(file);
+    }
+  };
+
+  const handleRemoveImage = () => {
+    setSelectedImage(null);
+    setSelectedFile(null);
+  };
+
+  const handleDownloadImage = async (imageUrl, filename = "item-image") => {
+    try {
+      if (!imageUrl) return;
+      if (imageUrl.startsWith("blob:")) {
+        const response = await fetch(imageUrl);
+        const blob = await response.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = `${filename || "item-image"}.png`;
+        a.click();
+        URL.revokeObjectURL(blobUrl);
+      } else {
+        const proxyUrl = `${BASE_URL}/Items/DownloadImage?url=${encodeURIComponent(imageUrl)}&filename=${encodeURIComponent((filename || "item-image") + ".png")}`;
+        const response = await fetch(proxyUrl, {
+          headers: { Authorization: `Bearer ${localStorage.getItem("token")}` },
+        });
+        if (!response.ok) throw new Error("Failed to fetch image");
+        const blob = await response.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = `${filename || "item-image"}.png`;
+        a.click();
+        URL.revokeObjectURL(blobUrl);
+      }
+      toast.success("Image downloaded");
+    } catch (err) {
+      toast.error("Failed to download image");
+    }
+  };
+
+  const handleSubImagesUpload = (event) => {
+    const files = event.target.files;
+    if (!files || files.length === 0) return;
+    const newSubImages = [];
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      if (!file.type.startsWith("image/")) continue;
+      const id = `new_${Date.now()}_${i}_${Math.random().toString(36).slice(2)}`;
+      newSubImages.push({
+        id,
+        preview: URL.createObjectURL(file),
+        file,
+        price: "",
+        description: "",
+        isOutOfStock: false,
+        isExisting: false,
+      });
+    }
+    setSubImages((prev) => [...prev, ...newSubImages]);
+    event.target.value = "";
+  };
+
+  const updateSubImageMeta = (id, field, value) => {
+    setSubImages((prev) =>
+      prev.map((s) => (s.id === id ? { ...s, [field]: value } : s))
+    );
+  };
+
+  const removeSubImage = (id) => {
+    const s = subImages.find((p) => p.id === id);
+    if (s?.isExisting && typeof s.id === "number") {
+      setSubImageIdsToRemove((r) => [...r, s.id]);
+    }
+    setSubImages((prev) => {
+      const found = prev.find((p) => p.id === id);
+      if (found?.preview) URL.revokeObjectURL(found.preview);
+      return prev.filter((p) => p.id !== id);
+    });
+  };
+
+  const handleCategoryCreated = async (setFieldValue, createdId) => {
+    await fetchCategoryList();
+    if (createdId == null || createdId === "" || !setFieldValue) return;
+    setFieldValue("CategoryId", createdId);
+    setSelectedCat(createdId);
+    setCatId(createdId);
+    setFieldValue("SubCategoryId", "");
+    await fetchSubCategoryList(createdId);
+  };
+
+  const handleSubCategoryCreated = async (setFieldValue, createdId) => {
+    await fetchSubCategoryList(catId);
+    if (createdId && setFieldValue) {
+      setFieldValue("SubCategoryId", createdId);
+    }
+  };
+
+  const handleSupplierCreated = async (setFieldValue, createdId) => {
+    await fetchSupplierList();
+    if (createdId && setFieldValue) {
+      setFieldValue("Supplier", createdId);
+    }
+  };
+
+  const handleUOMCreated = async (setFieldValue, createdId) => {
+    await fetchUOMList();
+    if (createdId && setFieldValue) {
+      setFieldValue("UOM", createdId);
+    }
+  };
+
+  const handleSubmit = async (values) => {
+    if (values.IsWebView && values.AveragePrice === null) {
+      toast.warning("Please enter the average price for web view.");
+      return;
+    }
+
+    if (values.IsItemEndInvolve) {
+      const scheduleError = validateStockCountSchedule(stockCountSchedule);
+      if (scheduleError) {
+        toast.warning(scheduleError);
+        return;
+      }
+    }
+
+    const editItemId = Number(values.Id || item.id || item.Id);
+    if (!Number.isFinite(editItemId) || editItemId <= 0) {
+      toast.error("Unable to update item: missing item id.");
+      return;
+    }
+    const originalCode = String(item.code ?? item.Code ?? "").trim().toUpperCase();
+    const nextCode = String(values.Code || "").trim().toUpperCase();
+    if (nextCode !== originalCode) {
+      const codeCheck = await isItemCodeAvailable(values.Code, editItemId);
+      if (!codeCheck.available) {
+        toast.error("This item code is already assigned to another item.");
+        return;
+      }
+    }
+
+    const wp =
+      values.WholesalePrice !== null && values.WholesalePrice !== ""
+        ? Number(values.WholesalePrice)
+        : NaN;
+    const wq =
+      values.WholesaleMinimumQuantity !== null && values.WholesaleMinimumQuantity !== ""
+        ? Number(values.WholesaleMinimumQuantity)
+        : NaN;
+    if (Number.isFinite(wp) && wp > 0) {
+      if (!Number.isFinite(wq) || wq <= 0) {
+        toast.warning("Enter wholesale minimum quantity when wholesale price is set.");
+        return;
+      }
+    }
+    if (Number.isFinite(wq) && wq > 0) {
+      if (!Number.isFinite(wp) || wp <= 0) {
+        toast.warning("Enter wholesale price when wholesale minimum quantity is set.");
+        return;
+      }
+    }
+
+    const formData = new FormData();
+
+    formData.append("Id", String(editItemId));
+    formData.append("Name", values.Name);
+    formData.append("Code", values.Code);
+    formData.append("AveragePrice", values.AveragePrice);
+    if (values.WholesalePrice !== null && values.WholesalePrice !== "") {
+      formData.append("WholesalePrice", values.WholesalePrice);
+    }
+    if (
+      values.WholesaleMinimumQuantity !== null &&
+      values.WholesaleMinimumQuantity !== ""
+    ) {
+      formData.append("WholesaleMinimumQuantity", values.WholesaleMinimumQuantity);
+    }
+    if (values.ShipmentTarget !== null && values.ShipmentTarget !== "") {
+      formData.append("ShipmentTarget", values.ShipmentTarget);
+    }
+    {
+      const rl = values.ReorderLevel;
+      const rlNum =
+        rl != null && rl !== "" ? Math.max(0, Number(rl)) : null;
+      if (rlNum != null && !Number.isNaN(rlNum)) {
+        formData.append("ReorderLevel", String(rlNum));
+      }
+    }
+    {
+      const d = values.DisplayOrder;
+      const dNum =
+        d != null && d !== "" ? Math.max(0, Number(d)) : null;
+      if (dNum != null && !Number.isNaN(dNum)) {
+        formData.append("DisplayOrder", String(dNum));
+      }
+    }
+    formData.append("CategoryId", values.CategoryId);
+    if (values.SubCategoryId !== "" && values.SubCategoryId != null) {
+      formData.append("SubCategoryId", values.SubCategoryId);
+    }
+    formData.append("Supplier", values.Supplier);
+    if (values.UOM !== "" && values.UOM != null) {
+      formData.append("UOM", values.UOM);
+    }
+    if (values.CurrencyId) {
+      formData.append("CurrencyId", values.CurrencyId);
+    }
+    if (values.Barcode !== undefined && values.Barcode !== null && values.Barcode !== "") {
+      formData.append("Barcode", values.Barcode);
+    }
+    if (values.CostAccount) {
+      formData.append("CostAccount", values.CostAccount);
+    }
+    if (values.AssetsAccount) {
+      formData.append("AssetsAccount", values.AssetsAccount);
+    }
+    if (values.IncomeAccount) {
+      formData.append("IncomeAccount", values.IncomeAccount);
+    }
+    formData.append("IsActive", values.IsActive);
+    formData.append("IsNonInventoryItem", values.IsNonInventoryItem);
+    formData.append("HasSerialNumbers", values.HasSerialNumbers);
+    formData.append("IsWebView", values.IsWebView || values.IsUpcoming);
+    formData.append("IsUpcoming", values.IsUpcoming);
+    formData.append("IsOutOfStock", values.IsOutOfStock);
+    formData.append("IsItemEndInvolve", values.IsItemEndInvolve);
+    formData.append("StockMethod", values.StockMethod ?? 1);
+    if (values.IsItemEndInvolve && stockCountSchedule.frequency) {
+      formData.append("StockCountFrequency", stockCountSchedule.frequency);
+      if (
+        stockCountSchedule.frequency === STOCK_COUNT_FREQUENCY.MONTHLY &&
+        stockCountSchedule.dayOfMonth
+      ) {
+        formData.append("StockCountDayOfMonth", stockCountSchedule.dayOfMonth);
+      }
+      if (stockCountSchedule.frequency === STOCK_COUNT_FREQUENCY.YEARLY) {
+        if (stockCountSchedule.month) {
+          formData.append("StockCountMonth", stockCountSchedule.month);
+        }
+        if (stockCountSchedule.day) {
+          formData.append("StockCountDay", stockCountSchedule.day);
+        }
+      }
+      if (stockCountSchedule.frequency === STOCK_COUNT_FREQUENCY.WEEKLY) {
+        if (stockCountSchedule.startDay) {
+          formData.append("StockCountStartDayOfWeek", stockCountSchedule.startDay);
+        }
+      }
+    }
+    formData.append("ProductImage", selectedFile ? selectedFile : null);
+    (subImages || []).forEach((s) => {
+      if (s.file) formData.append("SubImages", s.file);
+    });
+    const subImagesMeta = (subImages || [])
+      .filter((s) => s.file)
+      .map((s) => {
+        const priceVal = s.price !== "" && s.price != null ? parseFloat(s.price) : NaN;
+        return {
+          price: !isNaN(priceVal) ? priceVal : null,
+          description: (s.description || "").trim() || null,
+          isOutOfStock: !!s.isOutOfStock,
+        };
+      });
+    formData.append("SubImagesMeta", JSON.stringify(subImagesMeta));
+    const existingSubImagesMeta = (subImages || [])
+      .filter((s) => s.isExisting && typeof s.id === "number")
+      .map((s) => {
+        const priceVal = s.price !== "" && s.price != null ? parseFloat(s.price) : NaN;
+        return {
+          id: s.id,
+          price: !isNaN(priceVal) ? priceVal : null,
+          description: (s.description || "").trim() || null,
+          isOutOfStock: !!s.isOutOfStock,
+        };
+      });
+    formData.append("ExistingSubImagesMeta", JSON.stringify(existingSubImagesMeta));
+    if (subImageIdsToRemove.length > 0) {
+      formData.append("SubImageIdsToRemove", subImageIdsToRemove.join(","));
+    }
+    const mergedDescription = mergeItemWebDetailDescription(values.Description || "", {
+      features: values.ItemWebFeatures,
+      specifications: values.ItemWebSpecifications,
+      warranty: values.ItemWebWarranty,
+    });
+    formData.append("Description", mergedDescription);
+    if (values.ItemTypeId !== "" && values.ItemTypeId != null) {
+      formData.append("ItemTypeId", values.ItemTypeId);
+    }
+    formData.append("IsAllVariantsSamePrice", !!values.IsAllVariantsSamePrice);
+    formData.append(
+      "FeatureSelections",
+      JSON.stringify(values.FeatureSelections || [])
+    );
+
+    try {
+      const response = await fetch(`${BASE_URL}/Items/UpdateItems`, {
+        method: "POST",
+        body: formData,
+        headers: {
+          Authorization: `Bearer ${localStorage.getItem("token")}`,
+        },
+      });
+      const data = await response.json().catch(() => null);
+
+      if (response.ok && data?.statusCode == 200) {
+        toast.success(data.message);
+        setSubImages((prev) => {
+          prev.forEach((p) => p.preview && URL.revokeObjectURL(p.preview));
+          return [];
+        });
+        setSubImageIdsToRemove([]);
+        setOpen(false);
+        fetchItems();
+      } else {
+        toast.error(getItemsApiErrorMessage(response, data));
+      }
+    } catch (error) {
+      toast.error(error.message || "");
+    }
+  };
+  return (
+    <>
+      <Tooltip title="Edit" placement="top">
+        <IconButton onClick={handleOpen} aria-label="edit" size="small">
+          <BorderColorIcon color="primary" fontSize="inherit" />
+        </IconButton>
+      </Tooltip>
+      <Modal
+        open={open}
+        onClose={handleClose}
+        aria-labelledby="modal-modal-title"
+        aria-describedby="modal-modal-description"
+      >
+        <Box sx={style} className="bg-black">
+          <Formik
+            enableReinitialize
+            initialValues={formInitialValues}
+            validationSchema={validationSchema}
+            onSubmit={handleSubmit}
+          >
+            {({ errors, touched, submitCount, values, setFieldValue }) => {
+              // Store setFieldValue in component scope for modal handlers
+              window.currentSetFieldValue = setFieldValue;
+              return (
+              <Form>
+                <Grid container>
+                  <Grid item xs={12} mb={2}>
+                    <Box
+                      sx={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        mb: "5px",
+                      }}
+                    >
+                      <Typography
+                        variant="h5"
+                        sx={{
+                          fontWeight: "500",
+                        }}
+                      >
+                        Edit Item
+                      </Typography>
+                      {canDuplicate ? (
+                        <Button
+                          type="button"
+                          variant="contained"
+                          size="small"
+                          onClick={handleDuplicateItem}
+                        >
+                          Duplicate
+                        </Button>
+                      ) : null}
+                    </Box>
+                  </Grid>
+                  <Grid item xs={12} mb={2}>
+                    <Tabs value={tabValue} onChange={handleTabChange} aria-label="item tabs">
+                      <Tab label="Item Details" />
+                      <Tab label="Image" />
+                    </Tabs>
+                  </Grid>
+                  
+                  {tabValue === 0 && (
+                  <Box sx={{ height: "50vh", overflowY: "scroll", width: "100%" }}>
+                    <Grid container>
+                      <Grid item xs={12} lg={6} p={1}>
+                        <Typography
+                          sx={{
+                            fontWeight: "500",
+                            fontSize: "14px",
+                            mb: "5px",
+                          }}
+                        >
+                          Item Name
+                        </Typography>
+                        <Field
+                          as={TextField}
+                          size="small"
+                          fullWidth
+                          name="Name"
+                          error={touched.Name && Boolean(errors.Name)}
+                          helperText={touched.Name && errors.Name}
+                        />
+                      </Grid>
+                      <Grid item xs={12} lg={6} p={1}>
+                        <Typography
+                          sx={{
+                            fontWeight: "500",
+                            fontSize: "14px",
+                            mb: "5px",
+                          }}
+                        >
+                          Item Code
+                        </Typography>
+                        <Field
+                          as={TextField}
+                          fullWidth
+                          name="Code"
+                          size="small"
+                          error={touched.Code && Boolean(errors.Code)}
+                          helperText={touched.Code && errors.Code}
+                        />
+                      </Grid>
+                      <Grid item xs={12} lg={6} mt={1} p={1}>
+                        <Typography
+                          sx={{
+                            fontWeight: "500",
+                            fontSize: "14px",
+                            mb: "12px",
+                          }}
+                        >
+                          Category
+                        </Typography>
+                        <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
+                          <FormControl fullWidth>
+                            <Field
+                              as={TextField}
+                              select
+                              fullWidth
+                              name="CategoryId"
+                              size="small"
+                              onChange={(e) => {
+                                setFieldValue("CategoryId", toSelectValue(e.target.value));
+                                handleCategorySelect(e);
+                              }}
+                            >
+                            {categoryList.length === 0 ? (
+                              <MenuItem disabled color="error">
+                                No Categories Available
+                              </MenuItem>
+                            ) : (
+                              categoryList.map((category) => (
+                                <MenuItem key={category.id} value={Number(category.id)}>
+                                  {category.name}
+                                </MenuItem>
+                              ))
+                            )}
+                            </Field>
+                            {touched.CategoryId && Boolean(errors.CategoryId) && (
+                              <Typography variant="caption" color="error">
+                                {errors.CategoryId}
+                              </Typography>
+                            )}
+                          </FormControl>
+                          <IconButton
+                            size="small"
+                            onClick={() => setCreateCategoryOpen(true)}
+                            sx={{ mt: 0.5 }}
+                            color="primary"
+                          >
+                            <AddIcon fontSize="small" />
+                          </IconButton>
+                        </Box>
+                      </Grid>
+                      <Grid item xs={12} lg={6} mt={1} p={1}>
+                        <Typography
+                          sx={{
+                            fontWeight: "500",
+                            fontSize: "14px",
+                            mb: "5px",
+                          }}
+                        >
+                          Sub Category
+                        </Typography>
+                        <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
+                          <FormControl fullWidth>
+                            <Field
+                              as={TextField}
+                              select
+                              fullWidth
+                              name="SubCategoryId"
+                              size="small"
+                              onChange={(e) => {
+                                setFieldValue("SubCategoryId", toSelectValue(e.target.value));
+                              }}
+                            >
+                            {isSubCategoryNotRequired && (
+                              <MenuItem key="__none" value="">None</MenuItem>
+                            )}
+                            {subCategoryList.length === 0 &&
+                              !isSubCategoryNotRequired && (
+                                <MenuItem key="__empty" disabled>
+                                  No Sub Categories Available
+                                </MenuItem>
+                              )}
+                            {subCategoryList.length > 0 &&
+                              subCategoryList.map((subcategory) => (
+                                <MenuItem key={subcategory.id} value={Number(subcategory.id)}>
+                                  {subcategory.name}
+                                </MenuItem>
+                              ))}
+                            </Field>
+                            {touched.SubCategoryId &&
+                              Boolean(errors.SubCategoryId) && (
+                                <Typography variant="caption" color="error">
+                                  {errors.SubCategoryId}
+                                </Typography>
+                              )}
+                          </FormControl>
+                          {catId && (
+                            <IconButton
+                              size="small"
+                              onClick={() => setCreateSubCategoryOpen(true)}
+                              sx={{ mt: 0.5 }}
+                              color="primary"
+                            >
+                              <AddIcon fontSize="small" />
+                            </IconButton>
+                          )}
+                        </Box>
+                      </Grid>
+                      <Grid item xs={12} lg={6} mt={1} p={1}>
+                        <Typography
+                          sx={{
+                            fontWeight: "500",
+                            fontSize: "14px",
+                            mb: "5px",
+                          }}
+                        >
+                          Supplier
+                        </Typography>
+                        <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
+                          <FormControl fullWidth>
+                            <Field
+                              as={TextField}
+                              select
+                              fullWidth
+                              name="Supplier"
+                              size="small"
+                              onChange={(e) => {
+                                setFieldValue("Supplier", toSelectValue(e.target.value));
+                              }}
+                            >
+                            {(() => {
+                              const selectedSupplierId = toSelectValue(values.Supplier);
+                              const options = [...supplierList];
+                              if (
+                                selectedSupplierId !== "" &&
+                                !options.some(
+                                  (s) => Number(s.id) === Number(selectedSupplierId)
+                                )
+                              ) {
+                                options.unshift({
+                                  id: selectedSupplierId,
+                                  name: `Supplier #${selectedSupplierId}`,
+                                });
+                              }
+                              if (options.length === 0) {
+                                return (
+                                  <MenuItem disabled>
+                                    No Suppliers Available
+                                  </MenuItem>
+                                );
+                              }
+                              return options.map((supplier) => (
+                                <MenuItem
+                                  key={supplier.id}
+                                  value={Number(supplier.id)}
+                                >
+                                  {supplier.name}
+                                </MenuItem>
+                              ));
+                            })()}
+                            </Field>
+                            {touched.Supplier && Boolean(errors.Supplier) && (
+                              <Typography variant="caption" color="error">
+                                {errors.Supplier}
+                              </Typography>
+                            )}
+                          </FormControl>
+                          <IconButton
+                            size="small"
+                            onClick={() => setCreateSupplierOpen(true)}
+                            sx={{ mt: 0.5 }}
+                            color="primary"
+                          >
+                            <AddIcon fontSize="small" />
+                          </IconButton>
+                        </Box>
+                      </Grid>
+
+                      {IsEcommerceWebSiteAvailable && (
+                        <>
+                          <Grid item xs={12} mt={1} lg={6} p={1}>
+                            <Typography
+                              sx={{
+                                fontWeight: "500",
+                                fontSize: "14px",
+                                mb: "5px",
+                              }}
+                            >
+                              Average Price
+                            </Typography>
+                            <Field
+                              as={TextField}
+                              fullWidth
+                              name="AveragePrice"
+                              size="small"
+                            />
+                          </Grid>
+                          <Grid item xs={12} mt={1} lg={6} p={1}>
+                            <Typography
+                              sx={{
+                                fontWeight: "500",
+                                fontSize: "14px",
+                                mb: "5px",
+                              }}
+                            >
+                              Wholesale price
+                            </Typography>
+                            <Field
+                              as={TextField}
+                              fullWidth
+                              name="WholesalePrice"
+                              size="small"
+                              type="number"
+                              inputProps={{ min: 0, step: "any" }}
+                              onChange={(e) => {
+                                const value = e.target.value;
+                                setFieldValue("WholesalePrice", value === "" ? null : value);
+                              }}
+                            />
+                          </Grid>
+                          <Grid item xs={12} mt={1} lg={6} p={1}>
+                            <Typography
+                              sx={{
+                                fontWeight: "500",
+                                fontSize: "14px",
+                                mb: "5px",
+                              }}
+                            >
+                              Wholesale minimum quantity
+                            </Typography>
+                            <Field
+                              as={TextField}
+                              fullWidth
+                              name="WholesaleMinimumQuantity"
+                              size="small"
+                              type="number"
+                              inputProps={{ min: 0, step: "any" }}
+                              onChange={(e) => {
+                                const value = e.target.value;
+                                setFieldValue("WholesaleMinimumQuantity", value === "" ? null : value);
+                              }}
+                            />
+                          </Grid>
+                        </>
+                      )}
+                      <Grid item xs={12} mt={1} lg={6} p={1}>
+                        <Typography
+                          sx={{
+                            fontWeight: "500",
+                            fontSize: "14px",
+                            mb: "5px",
+                          }}
+                        >
+                          Reorder Level
+                        </Typography>
+                        <Field
+                          as={TextField}
+                          fullWidth
+                          name="ReorderLevel"
+                          size="small"
+                          type="number"
+                          inputProps={{ min: 0, step: 1 }}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            if (value === "") {
+                              setFieldValue("ReorderLevel", null);
+                              return;
+                            }
+                            const n = Number(value);
+                            if (!Number.isNaN(n)) {
+                              setFieldValue("ReorderLevel", Math.max(0, n));
+                            }
+                          }}
+                          error={touched.ReorderLevel && Boolean(errors.ReorderLevel)}
+                          helperText={touched.ReorderLevel && errors.ReorderLevel}
+                        />
+                      </Grid>
+                      {isGarmentSystem && (
+                        <>
+                          <Grid item xs={12} mt={1} lg={6} p={1}>
+                            <Typography
+                              sx={{
+                                fontWeight: "500",
+                                fontSize: "14px",
+                                mb: "5px",
+                              }}
+                            >
+                              Shipment Target
+                            </Typography>
+                            <Field
+                              as={TextField}
+                              fullWidth
+                              name="ShipmentTarget"
+                              size="small"
+                              type="number"
+                              onChange={(e) => {
+                                const value = e.target.value;
+                                setFieldValue("ShipmentTarget", value === '' ? null : value);
+                              }}
+                            />
+                          </Grid>
+                        </>
+                      )}
+                      <Grid item xs={12} lg={6} mt={1} p={1}>
+                        <Typography
+                          sx={{
+                            fontWeight: "500",
+                            fontSize: "14px",
+                            mb: "5px",
+                          }}
+                        >
+                          Unit Of Measure
+                        </Typography>
+                        <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
+                          <FormControl fullWidth>
+                            <Field
+                              as={TextField}
+                              select
+                              fullWidth
+                              name="UOM"
+                              size="small"
+                              onChange={(e) => {
+                                setFieldValue("UOM", toSelectValue(e.target.value));
+                              }}
+                            >
+                            {isUOMNotRequired && (
+                              <MenuItem value="">None</MenuItem>
+                            )}
+                            {(() => {
+                              const selectedUomId = toSelectValue(values.UOM);
+                              const options = uomList.filter(
+                                (uom) =>
+                                  uom.isActive ||
+                                  Number(uom.id) === Number(selectedUomId)
+                              );
+                              if (options.length === 0 && !isUOMNotRequired) {
+                                return (
+                                  <MenuItem disabled>
+                                    No Active UOM Available
+                                  </MenuItem>
+                                );
+                              }
+                              return options.map((uom) => (
+                                <MenuItem key={uom.id} value={Number(uom.id)}>
+                                  {uom.name}
+                                  {!uom.isActive ? " (Inactive)" : ""}
+                                </MenuItem>
+                              ));
+                            })()}
+                            </Field>
+                          </FormControl>
+                          <IconButton
+                            size="small"
+                            onClick={() => setCreateUOMOpen(true)}
+                            sx={{ mt: 0.5 }}
+                            color="primary"
+                          >
+                            <AddIcon fontSize="small" />
+                          </IconButton>
+                        </Box>
+                      </Grid>
+                      <Grid item xs={12} lg={6} mt={1} p={1}>
+                        <Typography
+                          sx={{
+                            fontWeight: "500",
+                            fontSize: "14px",
+                            mb: "5px",
+                          }}
+                        >
+                          Outbound Method
+                        </Typography>
+                        <FormControl fullWidth>
+                          <Field
+                            as={TextField}
+                            select
+                            fullWidth
+                            name="StockMethod"
+                            size="small"
+                            onChange={(e) => {
+                              setFieldValue("StockMethod", toSelectValue(e.target.value) || 1);
+                            }}
+                          >
+                            <MenuItem value={1}>FIFO (First In First Out)</MenuItem>
+                            <MenuItem value={2}>LIFO (Last In First Out)</MenuItem>
+                            <MenuItem value={3}>FEFO (First Expired First Out)</MenuItem>
+                            <MenuItem value={4}>LEFO (Last Expired First Out)</MenuItem>
+                            <MenuItem value={5}>BIFO (Batch In First Out)</MenuItem>
+                            <MenuItem value={6}>BILO (Batch In Last Out)</MenuItem>
+                          </Field>
+                        </FormControl>
+                      </Grid>
+                      <Grid item xs={12} lg={6} mt={1} p={1}>
+                        <Typography
+                          sx={{
+                            fontWeight: "500",
+                            fontSize: "14px",
+                            mb: "5px",
+                          }}
+                        >
+                          Select Currency
+                        </Typography>
+                        <FormControl fullWidth>
+                          <Field
+                            as={TextField}
+                            select
+                            fullWidth
+                            name="CurrencyId"
+                            size="small"
+                            onChange={(e) => {
+                              setFieldValue("CurrencyId", toSelectValue(e.target.value) || null);
+                            }}
+                          >
+                            {currencyList.length === 0 ? (
+                              <MenuItem disabled>
+                                No Currencies Available
+                              </MenuItem>
+                            ) : (
+                              currencyList.map((currency) => (
+                                <MenuItem key={currency.id} value={Number(currency.id)}>
+                                  {currency.code} - {currency.name}
+                                </MenuItem>
+                              ))
+                            )}
+                          </Field>
+                        </FormControl>
+                      </Grid>
+                      <Grid item xs={12} lg={6} mt={1} p={1}>
+                        <Typography
+                          sx={{
+                            fontWeight: "500",
+                            fontSize: "14px",
+                            mb: "5px",
+                          }}
+                        >
+                          Cost Account
+                        </Typography>
+                        <FormControl fullWidth>
+                          <Field
+                            as={TextField}
+                            select
+                            fullWidth
+                            name="CostAccount"
+                            size="small"
+                            onChange={(e) => {
+                              setFieldValue("CostAccount", toSelectValue(e.target.value) || null);
+                            }}
+                          >
+                            {chartOfAccounts.length === 0 ? (
+                              <MenuItem disabled>
+                                No Accounts Available
+                              </MenuItem>
+                            ) : (
+                              chartOfAccounts.map((acc) => (
+                                <MenuItem key={acc.id} value={Number(acc.id)}>
+                                  {acc.code} - {acc.description}
+                                </MenuItem>
+                              ))
+                            )}
+                          </Field>
+                        </FormControl>
+                      </Grid>
+                      <Grid item xs={12} lg={6} mt={1} p={1}>
+                        <Typography
+                          sx={{
+                            fontWeight: "500",
+                            fontSize: "14px",
+                            mb: "5px",
+                          }}
+                        >
+                          Income Account
+                        </Typography>
+                        <FormControl fullWidth>
+                          <Field
+                            as={TextField}
+                            select
+                            fullWidth
+                            name="IncomeAccount"
+                            size="small"
+                            onChange={(e) => {
+                              setFieldValue("IncomeAccount", toSelectValue(e.target.value) || null);
+                            }}
+                          >
+                            {chartOfAccounts.length === 0 ? (
+                              <MenuItem disabled>
+                                No Accounts Available
+                              </MenuItem>
+                            ) : (
+                              chartOfAccounts.map((acc) => (
+                                <MenuItem key={acc.id} value={Number(acc.id)}>
+                                  {acc.code} - {acc.description}
+                                </MenuItem>
+                              ))
+                            )}
+                          </Field>
+                        </FormControl>
+                      </Grid>
+                      <Grid item xs={12} lg={6} mt={1} p={1}>
+                        <Typography
+                          sx={{
+                            fontWeight: "500",
+                            fontSize: "14px",
+                            mb: "5px",
+                          }}
+                        >
+                          Assets Account
+                        </Typography>
+                        <FormControl fullWidth>
+                          <Field
+                            as={TextField}
+                            select
+                            fullWidth
+                            name="AssetsAccount"
+                            size="small"
+                            onChange={(e) => {
+                              setFieldValue("AssetsAccount", toSelectValue(e.target.value) || null);
+                            }}
+                          >
+                            {chartOfAccounts.length === 0 ? (
+                              <MenuItem disabled>
+                                No Accounts Available
+                              </MenuItem>
+                            ) : (
+                              chartOfAccounts.map((acc) => (
+                                <MenuItem key={acc.id} value={Number(acc.id)}>
+                                  {acc.code} - {acc.description}
+                                </MenuItem>
+                              ))
+                            )}
+                          </Field>
+                        </FormControl>
+                      </Grid>
+                      <Grid item xs={12} lg={6} mt={1} p={1}>
+                        <Typography
+                          sx={{
+                            fontWeight: "500",
+                            fontSize: "14px",
+                            mb: "5px",
+                          }}
+                        >
+                          Display Order
+                        </Typography>
+                        <Field
+                          as={TextField}
+                          fullWidth
+                          name="DisplayOrder"
+                          size="small"
+                          type="number"
+                          inputProps={{ min: 0, step: 1 }}
+                          onChange={(e) => {
+                            const value = e.target.value;
+                            if (value === "") {
+                              setFieldValue("DisplayOrder", null);
+                              return;
+                            }
+                            const n = Number(value);
+                            if (!Number.isNaN(n)) {
+                              setFieldValue("DisplayOrder", Math.max(0, n));
+                            }
+                          }}
+                          error={touched.DisplayOrder && Boolean(errors.DisplayOrder)}
+                          helperText={touched.DisplayOrder && errors.DisplayOrder}
+                        />
+                      </Grid>
+                      {barcodeEnabled && (
+                        <Grid item xs={12} lg={6} mt={1} p={1}>
+                          <Typography
+                            sx={{
+                              fontWeight: "500",
+                              mb: "5px",
+                            }}
+                          >
+                            Barcode
+                          </Typography>
+                          <Field
+                            as={TextField}
+                            fullWidth
+                            name="Barcode"
+                            size="small"
+                          />
+                        </Grid>
+                      )}
+                      <Grid item xs={12} mt={1} p={1}>
+                        <Typography
+                          sx={{
+                            fontWeight: "500",
+                            fontSize: "14px",
+                            mb: "5px",
+                          }}
+                        >
+                          Description
+                        </Typography>
+                        <Field
+                          as={TextField}
+                          fullWidth
+                          name="Description"
+                          size="small"
+                          multiline
+                          rows={4}
+                          error={(touched.Description || submitCount > 0) && Boolean(errors.Description)}
+                          helperText={(touched.Description || submitCount > 0) && errors.Description}
+                        />
+                      </Grid>
+                      {enableItemTypeFilter && (
+                        <Grid item xs={12} mt={1} p={1}>
+                          <ItemTypeSelector
+                            values={values}
+                            setFieldValue={setFieldValue}
+                            averagePrice={values.AveragePrice}
+                          />
+                        </Grid>
+                      )}
+                      {showItemWebDetailFields && (
+                        <Grid item xs={12} mt={1} p={1}>
+                          <Typography
+                            sx={{
+                              fontWeight: "500",
+                              fontSize: "14px",
+                              mb: "5px",
+                            }}
+                          >
+                            Features
+                          </Typography>
+                          <Field
+                            as={TextField}
+                            fullWidth
+                            name="ItemWebFeatures"
+                            size="small"
+                            multiline
+                            rows={3}
+                            placeholder="Bullet-style or short text for web product page"
+                          />
+                        </Grid>
+                      )}
+                      {showItemWebDetailFields && (
+                        <Grid item xs={12} mt={1} p={1}>
+                          <Typography
+                            sx={{
+                              fontWeight: "500",
+                              fontSize: "14px",
+                              mb: "5px",
+                            }}
+                          >
+                            Specifications
+                          </Typography>
+                          <Field
+                            as={TextField}
+                            fullWidth
+                            name="ItemWebSpecifications"
+                            size="small"
+                            multiline
+                            rows={3}
+                          />
+                        </Grid>
+                      )}
+                      {showItemWebDetailFields && (
+                        <Grid item xs={12} mt={1} p={1}>
+                          <Typography
+                            sx={{
+                              fontWeight: "500",
+                              fontSize: "14px",
+                              mb: "5px",
+                            }}
+                          >
+                            Warranty
+                          </Typography>
+                          <Field
+                            as={TextField}
+                            fullWidth
+                            name="ItemWebWarranty"
+                            size="small"
+                            multiline
+                            rows={3}
+                          />
+                        </Grid>
+                      )}
+                      <Grid item xs={12} mt={1} p={1}>
+                        <Grid container spacing={1}>
+                          <Grid item xs={12} lg={6}>
+                            <FormControlLabel
+                              control={
+                                <Field
+                                  as={Checkbox}
+                                  name="IsActive"
+                                  checked={values.IsActive}
+                                  onChange={() =>
+                                    setFieldValue("IsActive", !values.IsActive)
+                                  }
+                                />
+                              }
+                              label="Active"
+                            />
+                          </Grid>
+                          <Grid item xs={12} lg={6}>
+                            <FormControlLabel
+                              control={
+                                <Field
+                                  as={Checkbox}
+                                  name="IsNonInventoryItem"
+                                  checked={values.IsNonInventoryItem}
+                                  onChange={() =>
+                                    setFieldValue("IsNonInventoryItem", !values.IsNonInventoryItem)
+                                  }
+                                />
+                              }
+                              label="Non Inventory Item"
+                            />
+                          </Grid>
+                          <Grid item xs={12} lg={6}>
+                            <FormControlLabel
+                              control={
+                                <Field
+                                  as={Checkbox}
+                                  name="HasSerialNumbers"
+                                  checked={values.HasSerialNumbers}
+                                  onChange={() =>
+                                    setFieldValue("HasSerialNumbers", !values.HasSerialNumbers)
+                                  }
+                                />
+                              }
+                              label="Serial Numbers Available"
+                            />
+                          </Grid>
+
+                          {IsEcommerceWebSiteAvailable && (
+                            <Grid item xs={12} lg={6} mt={1}>
+                              <FormControlLabel
+                                control={
+                                  <Field
+                                    as={Checkbox}
+                                    name="IsWebView"
+                                    checked={values.IsWebView}
+                                    onChange={() => setFieldValue("IsWebView", !values.IsWebView)}
+                                  />
+                                }
+                                label="Show in web"
+                              />
+                            </Grid>
+                          )}
+
+                          {IsEcommerceWebSiteAvailable && showItemWebDetailFields && (
+                            <Grid item xs={12} lg={6} mt={1}>
+                              <FormControlLabel
+                                control={
+                                  <Field
+                                    as={Checkbox}
+                                    name="IsUpcoming"
+                                    checked={values.IsUpcoming}
+                                    onChange={() => {
+                                      const next = !values.IsUpcoming;
+                                      setFieldValue("IsUpcoming", next);
+                                      if (next) {
+                                        setFieldValue("IsWebView", true);
+                                      }
+                                    }}
+                                  />
+                                }
+                                label="Upcoming (Coming Soon on website)"
+                              />
+                            </Grid>
+                          )}
+
+                          {isItemEndInvolveEnable && (
+                            <Grid item xs={12} lg={6} mt={1}>
+                              <FormControlLabel
+                                control={
+                                  <Field
+                                    as={Checkbox}
+                                    name="IsItemEndInvolve"
+                                    checked={values.IsItemEndInvolve}
+                                    onChange={() => setFieldValue("IsItemEndInvolve", !values.IsItemEndInvolve)}
+                                  />
+                                }
+                                label="Is Item End Involve"
+                              />
+                            </Grid>
+                          )}
+                          {isItemEndInvolveEnable && values.IsItemEndInvolve && (
+                            <Grid item xs={12} mt={1}>
+                              <StockCountScheduleFields
+                                schedule={stockCountSchedule}
+                                onChange={setStockCountSchedule}
+                              />
+                            </Grid>
+                          )}
+                        </Grid>
+                      </Grid>
+                    </Grid>
+                  </Box>
+                  )}
+
+                  {tabValue === 1 && (
+                  <Box sx={{ height: "50vh", overflowY: "scroll", width: "100%", p: 2 }}>
+                    <Grid container spacing={2}>
+                      <Grid item xs={12}>
+                        <Typography variant="h6" sx={{ mb: 2 }}>
+                          Upload Item Image
+                        </Typography>
+                        <Button
+                          variant="contained"
+                          component="label"
+                          startIcon={<CloudUploadIcon />}
+                          sx={{ mb: 3 }}
+                        >
+                          Choose Image
+                          <input
+                            type="file"
+                            hidden
+                            accept="image/*"
+                            onChange={handleImageUpload}
+                          />
+                        </Button>
+                      </Grid>
+                      
+                      {selectedImage && (
+                        <Grid item xs={12}>
+                          <Typography variant="subtitle1" sx={{ mb: 2 }}>
+                            Selected Image
+                          </Typography>
+                          <Grid container spacing={2}>
+                            <Grid item xs={12} sm={6} md={4}>
+                              <Box
+                                sx={{
+                                  position: "relative",
+                                  border: "2px solid #e0e0e0",
+                                  borderRadius: "8px",
+                                  overflow: "hidden",
+                                  height: "250px",
+                                  "&:hover .image-action-icon": {
+                                    opacity: 1,
+                                  },
+                                }}
+                              >
+                                <img
+                                  src={selectedImage}
+                                  alt="Preview"
+                                  style={{
+                                    width: "100%",
+                                    height: "100%",
+                                    objectFit: "cover",
+                                  }}
+                                />
+                                <Tooltip title="Download">
+                                  <IconButton
+                                    className="image-action-icon"
+                                    onClick={() => handleDownloadImage(selectedImage, item?.code || item?.name || "item-image")}
+                                    sx={{
+                                      position: "absolute",
+                                      top: 5,
+                                      right: 45,
+                                      backgroundColor: "rgba(255, 255, 255, 0.9)",
+                                      opacity: 0,
+                                      transition: "opacity 0.3s",
+                                      "&:hover": {
+                                        backgroundColor: "rgba(255, 255, 255, 1)",
+                                      },
+                                    }}
+                                    size="small"
+                                  >
+                                    <DownloadIcon fontSize="small" color="primary" />
+                                  </IconButton>
+                                </Tooltip>
+                                <Tooltip title="Delete">
+                                  <IconButton
+                                    className="image-action-icon"
+                                    onClick={handleRemoveImage}
+                                    sx={{
+                                      position: "absolute",
+                                      top: 5,
+                                      right: 5,
+                                      backgroundColor: "rgba(255, 255, 255, 0.9)",
+                                      opacity: 0,
+                                      transition: "opacity 0.3s",
+                                      "&:hover": {
+                                        backgroundColor: "rgba(255, 255, 255, 1)",
+                                      },
+                                    }}
+                                    size="small"
+                                  >
+                                    <DeleteIcon fontSize="small" color="error" />
+                                  </IconButton>
+                                </Tooltip>
+                              </Box>
+                            </Grid>
+                          </Grid>
+                          {IsEcommerceWebSiteAvailable && (
+                            <FormControlLabel
+                              sx={{ mt: 1, display: "block" }}
+                              control={
+                                <Field
+                                  as={Checkbox}
+                                  name="IsOutOfStock"
+                                  checked={values.IsOutOfStock}
+                                  onChange={() => setFieldValue("IsOutOfStock", !values.IsOutOfStock)}
+                                />
+                              }
+                              label="Out of Stock (main image)"
+                            />
+                          )}
+                        </Grid>
+                      )}
+                      
+                      {!selectedImage && (
+                        <Grid item xs={12}>
+                          <Box
+                            sx={{
+                              border: "2px dashed #ccc",
+                              borderRadius: "8px",
+                              p: 4,
+                              textAlign: "center",
+                              backgroundColor: "#f9f9f9",
+                            }}
+                          >
+                            <CloudUploadIcon sx={{ fontSize: 60, color: "#999", mb: 2 }} />
+                            <Typography variant="body1" color="textSecondary">
+                              No image uploaded yet
+                            </Typography>
+                            <Typography variant="body2" color="textSecondary">
+                              Click "Choose Image" button to upload
+                            </Typography>
+                            {IsEcommerceWebSiteAvailable && (
+                              <FormControlLabel
+                                sx={{ mt: 2, justifyContent: "center" }}
+                                control={
+                                  <Field
+                                    as={Checkbox}
+                                    name="IsOutOfStock"
+                                    checked={values.IsOutOfStock}
+                                    onChange={() => setFieldValue("IsOutOfStock", !values.IsOutOfStock)}
+                                  />
+                                }
+                                label="Out of Stock (main image)"
+                              />
+                            )}
+                          </Box>
+                        </Grid>
+                      )}
+
+                      {/* Sub Images section */}
+                      <Grid item xs={12} sx={{ mt: 3 }}>
+                        <Typography variant="h6" sx={{ mb: 2 }}>
+                          Sub Images
+                        </Typography>
+                        <Button
+                          variant="contained"
+                          component="label"
+                          startIcon={<CloudUploadIcon />}
+                          sx={{ mb: 2 }}
+                        >
+                          Choose Image
+                          <input
+                            ref={subImageInputRef}
+                            type="file"
+                            hidden
+                            accept="image/*"
+                            multiple
+                            onChange={handleSubImagesUpload}
+                          />
+                        </Button>
+                        {subImages.length > 0 ? (
+                          <Grid container spacing={2}>
+                            {subImages.map((s) => (
+                              <Grid item xs={12} sm={6} md={4} key={s.id}>
+                                <Box
+                                  sx={{
+                                    position: "relative",
+                                    border: "2px solid #e0e0e0",
+                                    borderRadius: "8px",
+                                    overflow: "hidden",
+                                    "&:hover .delete-icon, &:hover .download-icon": { opacity: 1 },
+                                  }}
+                                >
+                                  <Box sx={{ height: "140px", position: "relative", backgroundColor: "#f5f5f5" }}>
+                                    <img
+                                      src={s.imgUrl || s.preview}
+                                      alt="Sub"
+                                      style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                                    />
+                                    <IconButton
+                                      className="delete-icon"
+                                      onClick={() => removeSubImage(s.id)}
+                                      sx={{
+                                        position: "absolute",
+                                        top: 5,
+                                        right: 5,
+                                        backgroundColor: "rgba(255, 255, 255, 0.9)",
+                                        opacity: 0,
+                                        transition: "opacity 0.3s",
+                                        "&:hover": { backgroundColor: "rgba(255, 255, 255, 1)" },
+                                      }}
+                                      size="small"
+                                    >
+                                      <DeleteIcon fontSize="small" color="error" />
+                                    </IconButton>
+                                    <Tooltip title="Download">
+                                      <IconButton
+                                        className="download-icon"
+                                        onClick={() => handleDownloadImage(s.imgUrl || s.preview, `sub-${s.id}`)}
+                                        sx={{
+                                          position: "absolute",
+                                          top: 5,
+                                          right: 45,
+                                          backgroundColor: "rgba(255, 255, 255, 0.9)",
+                                          opacity: 0,
+                                          transition: "opacity 0.3s",
+                                          "&:hover": { backgroundColor: "rgba(255, 255, 255, 1)" },
+                                        }}
+                                        size="small"
+                                      >
+                                        <DownloadIcon fontSize="small" color="primary" />
+                                      </IconButton>
+                                    </Tooltip>
+                                  </Box>
+                                  <Box sx={{ p: 1.5 }}>
+                                    <TextField
+                                      fullWidth
+                                      size="small"
+                                      label="Price"
+                                      type="number"
+                                      inputProps={{ min: 0, step: 0.01 }}
+                                      value={s.price ?? ""}
+                                      onChange={(e) => updateSubImageMeta(s.id, "price", e.target.value)}
+                                      sx={{ mb: 1 }}
+                                    />
+                                    <TextField
+                                      fullWidth
+                                      size="small"
+                                      label="Description"
+                                      multiline
+                                      rows={2}
+                                      value={s.description ?? ""}
+                                      onChange={(e) => updateSubImageMeta(s.id, "description", e.target.value)}
+                                    />
+                                    {IsEcommerceWebSiteAvailable && (
+                                      <FormControlLabel
+                                        sx={{ mt: 0.5, alignItems: "flex-start", ml: 0 }}
+                                        control={
+                                          <Checkbox
+                                            size="small"
+                                            checked={!!s.isOutOfStock}
+                                            onChange={(e) =>
+                                              updateSubImageMeta(s.id, "isOutOfStock", e.target.checked)
+                                            }
+                                          />
+                                        }
+                                        label="Out of Stock"
+                                      />
+                                    )}
+                                  </Box>
+                                </Box>
+                              </Grid>
+                            ))}
+                          </Grid>
+                        ) : (
+                          <Box
+                            sx={{
+                              border: "2px dashed #ccc",
+                              borderRadius: "8px",
+                              p: 3,
+                              textAlign: "center",
+                              backgroundColor: "#f9f9f9",
+                            }}
+                          >
+                            <CloudUploadIcon sx={{ fontSize: 48, color: "#999", mb: 1 }} />
+                            <Typography variant="body2" color="textSecondary">
+                              No sub images. Click &quot;Choose Image&quot; to add multiple images.
+                            </Typography>
+                          </Box>
+                        )}
+                      </Grid>
+                    </Grid>
+                  </Box>
+                  )}
+
+                  <Grid
+                    display="flex"
+                    justifyContent="space-between"
+                    item
+                    xs={12}
+                    p={1}
+                  >
+                    <Button
+                      variant="contained"
+                      color="error"
+                      onClick={handleClose}
+                      size="small"
+                    >
+                      Cancel
+                    </Button>
+                    <Button type="submit" variant="contained" size="small">
+                      Save
+                    </Button>
+                  </Grid>
+                </Grid>
+              </Form>
+            );
+            }}
+          </Formik>
+        </Box>
+      </Modal>
+
+      {/* Create Category Modal - Using existing component */}
+      {createCategoryOpen && (
+        <CreateCategoryModal
+          open={createCategoryOpen}
+          onClose={() => setCreateCategoryOpen(false)}
+          fetchItems={(createdId) =>
+            handleCategoryCreated(window.currentSetFieldValue, createdId)
+          }
+          IsEcommerceWebSiteAvailable={IsEcommerceWebSiteAvailable}
+        />
+      )}
+
+      {/* Create SubCategory Modal - Using existing component */}
+      {createSubCategoryOpen && (
+        <CreateSubCategoryModal
+          open={createSubCategoryOpen}
+          onClose={() => setCreateSubCategoryOpen(false)}
+          fetchItems={(createdId) => handleSubCategoryCreated(window.currentSetFieldValue, createdId)}
+          IsEcommerceWebSiteAvailable={IsEcommerceWebSiteAvailable}
+          preselectedCategoryId={catId}
+        />
+      )}
+
+      {/* Create Supplier Modal - Using existing component */}
+      {createSupplierOpen && (
+        <CreateSupplierModal
+          open={createSupplierOpen}
+          onClose={() => setCreateSupplierOpen(false)}
+          fetchItems={(createdId) => handleSupplierCreated(window.currentSetFieldValue, createdId)}
+          isPOSSystem={isPOSSystem}
+          banks={[]}
+          isBankRequired={false}
+          chartOfAccounts={chartOfAccounts}
+        />
+      )}
+
+      {/* Create UOM Modal - Using existing component */}
+      {createUOMOpen && (
+        <CreateUOMModal
+          open={createUOMOpen}
+          onClose={() => setCreateUOMOpen(false)}
+          fetchItems={(createdId) => handleUOMCreated(window.currentSetFieldValue, createdId)}
+        />
+      )}
+    </>
+  );
+}

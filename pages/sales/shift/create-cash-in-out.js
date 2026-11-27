@@ -1,0 +1,318 @@
+import React, { useEffect, useRef, useState } from "react";
+import {
+  Grid,
+  TextField,
+  Typography,
+  Box,
+  Button,
+  Modal,
+  FormControlLabel,
+  Radio,
+  RadioGroup,
+  Select,
+  MenuItem,
+  Autocomplete,
+} from "@mui/material";
+import { Form, Formik } from "formik";
+import BASE_URL from "Base/api";
+import { toast } from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
+import useApi from "@/components/utils/useApi";
+import IsAppSettingEnabled from "@/components/utils/IsAppSettingEnabled";
+
+const style = {
+  position: "absolute",
+  top: "50%",
+  left: "50%",
+  transform: "translate(-50%, -50%)",
+  width: { lg: 400, xs: 350 },
+  bgcolor: "background.paper",
+  boxShadow: 24,
+  maxHeight: '90vh',
+  overflowY: 'scroll',
+  p: 2,
+};
+
+
+export default function CashInOut({ fetchItems, shiftId }) {
+  const [open, setOpen] = useState(false);
+  const [formKey, setFormKey] = useState(0);
+  const [cashFlowTypes, setCashFlowTypes] = useState([]);
+  const inputRef = useRef(null);
+  const { data: isSafeAccountEnable } = IsAppSettingEnabled("isSafeaccountenable");
+  const { data: bankList } = useApi("/Bank/GetAllBanks");
+
+  useEffect(() => {
+    if (open) {
+      setTimeout(() => {
+        if (inputRef.current) {
+          inputRef.current.focus();
+        }
+      }, 100);
+    }
+  }, [open]);
+
+  const handleOpen = () => {
+    handleGetCashFlowType(1);
+    setFormKey((key) => key + 1);
+    setOpen(true);
+  };
+
+  const handleClose = () => setOpen(false);
+
+  const handleGetCashFlowType = async (type) => {
+    try {
+      const token = localStorage.getItem("token");
+      const query = `${BASE_URL}/CashFlowType/GetCashFlowTypesByType?cashType=${type}`;
+      const response = await fetch(query, {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+        },
+      });
+
+      if (!response.ok) throw new Error("Failed to fetch");
+
+      const data = await response.json();
+      setCashFlowTypes(data.result);
+    } catch (error) {
+      console.error("Error:", error);
+    }
+  };
+
+  const handleSubmit = (values) => {
+    const entryType = Number(values.EntryType);
+    const isDeposit = entryType === 3;
+    const isWithdrawal = entryType === 4;
+    const bankInvolved = Boolean(isSafeAccountEnable) && (isDeposit || isWithdrawal);
+
+    if (bankInvolved && !values.BankId) {
+      toast.error("Please select a bank account");
+      return;
+    }
+
+    const data = {
+      ShiftId: shiftId,
+      Description: values.Description,
+      Amount: values.Amount,
+      CashType: isDeposit ? 3 : isWithdrawal ? 4 : entryType === 2 ? 2 : 1,
+      CashFlowType: parseInt(values.CashFlowType),
+      Date: null,
+      IsBankInvolved: bankInvolved,
+      BankId: bankInvolved ? parseInt(values.BankId) : null,
+    };
+
+    fetch(`${BASE_URL}/Shift/CreateCashInOut`, {
+      method: "POST",
+      body: JSON.stringify(data),
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${localStorage.getItem("token")}`,
+      },
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.statusCode === 200) {
+          toast.success(data.message);
+          setOpen(false);
+          fetchItems();
+        } else {
+          toast.error(data.message);
+        }
+      })
+      .catch((err) => toast.error(err.message || ""));
+  };
+
+
+  return (
+    <>
+      <Button variant="contained" onClick={handleOpen}>
+        + add Cash In/out
+      </Button>
+      <Modal open={open} onClose={handleClose}>
+        <Box sx={style}>
+          <Formik
+            key={formKey}
+            initialValues={{
+              Description: "",
+              Amount: "",
+              EntryType: 1,
+              CashFlowType: null,
+              BankId: "",
+            }}
+            onSubmit={handleSubmit}
+          >
+            {({ setFieldValue, values, handleSubmit }) => (
+              <Form onSubmit={handleSubmit}>
+                <Grid container spacing={1}>
+                  <Grid item xs={12}>
+                    <Typography variant="h5" fontWeight={500}>
+                      Cash In / Out Create
+                    </Typography>
+                  </Grid>
+                  <Grid item xs={12} mt={2}>
+                    <Typography>Type</Typography>
+                    <RadioGroup
+                      name="EntryType"
+                      value={values.EntryType}
+                      onChange={(event) => {
+                        const entryType = Number(event.target.value);
+                        setFieldValue("EntryType", entryType);
+                        setFieldValue("CashFlowType", null);
+                        const cashFlowType = entryType === 3 ? 3 : entryType === 4 ? 4 : entryType;
+                        handleGetCashFlowType(cashFlowType);
+                        if (entryType === 1 || entryType === 2) {
+                          setFieldValue("BankId", "");
+                        }
+                      }}
+                      row
+                      sx={{
+                        display: "flex",
+                        flexDirection: "row",
+                        flexWrap: "wrap",
+                      }}
+                    >
+                      <FormControlLabel
+                        value={1}
+                        control={<Radio />}
+                        label="Cash In"
+                      />
+                      <FormControlLabel
+                        value={2}
+                        control={<Radio />}
+                        label="Cash Out"
+                      />
+                      {isSafeAccountEnable && (
+                        <FormControlLabel
+                          value={3}
+                          control={<Radio />}
+                          label="Deposit"
+                        />
+                      )}
+                      {isSafeAccountEnable && (
+                        <FormControlLabel
+                          value={4}
+                          control={<Radio />}
+                          label="Withdrawal"
+                        />
+                      )}
+                    </RadioGroup>
+                  </Grid>
+                  {isSafeAccountEnable && (Number(values.EntryType) === 3 || Number(values.EntryType) === 4) && (
+                    <Grid item xs={12} mt={2}>
+                      <Typography>Bank Account</Typography>
+                      <Select
+                        name="BankId"
+                        required
+                        value={values.BankId}
+                        fullWidth
+                        size="small"
+                        displayEmpty
+                        onChange={(e) => setFieldValue("BankId", e.target.value)}
+                      >
+                        <MenuItem value="" disabled>
+                          Select Bank Account
+                        </MenuItem>
+                        {(bankList || [])
+                          .filter((bank) => bank.isActive)
+                          .map((bank) => (
+                            <MenuItem key={bank.id} value={bank.id}>
+                              {bank.name} - {bank.accountNo}
+                            </MenuItem>
+                          ))}
+                      </Select>
+                    </Grid>
+                  )}
+                  <Grid item xs={12} mt={2}>
+                    <Typography>Cash Flow Type</Typography>
+                    <Autocomplete
+                      options={cashFlowTypes}
+                      size="small"
+                      fullWidth
+                      value={
+                        cashFlowTypes.find((flow) => flow.id === values.CashFlowType) || null
+                      }
+                      onChange={(_, option) =>
+                        setFieldValue("CashFlowType", option ? option.id : null)
+                      }
+                      getOptionLabel={(option) =>
+                        `${option.name || ""} - ${option.description || ""}`
+                      }
+                      isOptionEqualToValue={(option, value) => option.id === value.id}
+                      noOptionsText="No Cash Flow Types Available"
+                      filterOptions={(options, state) => {
+                        const query = state.inputValue.trim().toLowerCase();
+                        const selected = options.find((flow) => flow.id === values.CashFlowType);
+                        const selectedLabel = selected
+                          ? `${selected.name || ""} - ${selected.description || ""}`.toLowerCase()
+                          : "";
+                        if (!query || query === selectedLabel) {
+                          const top = options.slice(0, 5);
+                          if (selected && !top.some((flow) => flow.id === selected.id)) {
+                            return [selected, ...top];
+                          }
+                          return top;
+                        }
+                        return options.filter((flow) =>
+                          `${flow.name || ""} ${flow.description || ""}`
+                            .toLowerCase()
+                            .includes(query)
+                        );
+                      }}
+                      renderInput={(params) => (
+                        <TextField
+                          {...params}
+                          inputRef={inputRef}
+                          size="small"
+                          required
+                          placeholder="Search cash flow type"
+                        />
+                      )}
+                    />
+                  </Grid>
+                  <Grid item xs={12} mt={2}>
+                    <Typography>Description</Typography>
+                    <TextField                      
+                      type="text"
+                      size="small"
+                      required
+                      name="Description"
+                      value={values.Description}
+                      fullWidth
+                      onChange={(e) => setFieldValue("Description", e.target.value)}
+                    />
+                  </Grid>
+                  <Grid item xs={12} mt={2}>
+                    <Typography>Amount</Typography>
+                    <TextField
+                      type="number"
+                      size="small"
+                      required
+                      value={values.Amount}
+                      name="Amount"
+                      fullWidth
+                      onChange={(e) => setFieldValue("Amount", e.target.value)}
+                    />
+                  </Grid>
+                  <Grid item xs={12} display="flex" justifyContent="space-between" mt={2}>
+                    <Button
+                      variant="contained"
+                      color="error"
+                      onClick={handleClose}
+                    >
+                      Cancel
+                    </Button>
+                    <Button type="submit" variant="contained">
+                      Save
+                    </Button>
+                  </Grid>
+                </Grid>
+              </Form>
+            )}
+          </Formik>
+        </Box>
+      </Modal>
+    </>
+  );
+}

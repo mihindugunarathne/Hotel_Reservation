@@ -1,0 +1,436 @@
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
+  Grid,
+  List,
+  ListItem,
+  ListItemText,
+  TableContainer,
+  Paper,
+  TableHead,
+  Table,
+  TableRow,
+  TableCell,
+  TableBody } from "@mui/material";
+import styles from "@/styles/PageTitle.module.css";
+import Link from "next/link";
+import BASE_URL from "Base/api";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import { Search, StyledInputBase } from "@/styles/main/search-styles";
+import usePaginatedFetch from "@/components/hooks/usePaginatedFetch";
+
+import UnifiedSummaryReportModal from "@/components/UIElements/Modal/Reports/Summery/UnifiedSummaryReportModal";
+import MatrimonialSummaryReportModal from "@/components/UIElements/Modal/Reports/Summery/MatrimonialSummaryReportModal";
+import CompanyWiseProfit from "@/components/UIElements/Modal/Reports/Summery/CompanyWiseProfit";
+import ProfitabilityReport from "@/components/UIElements/Modal/Reports/Summery/ProfitabilityReport";
+import OutstandingReport from "@/components/UIElements/Modal/Reports/Summery/OutstandingReport";
+import StockBalance from "@/components/UIElements/Modal/Reports/Summery/StockBalance";
+import StockMovement from "@/components/UIElements/Modal/Reports/Summery/StockMovement";
+import PurchaseOrderNotesSummaryReport from "@/components/UIElements/Modal/Reports/Summery/PurchaseOrderNotesSummaryReport";
+import GoodsReceivedNotesSummaryReport from "@/components/UIElements/Modal/Reports/Summery/GoodsReceivedNotesSummaryReport";
+import ShipmentSummaryReport from "@/components/UIElements/Modal/Reports/Summery/ShipmentSummaryReport";
+import SalesSummaryReport from "@/components/UIElements/Modal/Reports/Summery/SalesSummaryReport";
+import SalesPersonWiseSalesSummaryReport from "@/components/UIElements/Modal/Reports/Summery/SalesPersonWiseSalesSummaryReport";
+import CustomerPaymentSummaryReport from "@/components/UIElements/Modal/Reports/Summery/CustomerPaymentSummaryReport";
+import ReservationSalesReport from "@/components/UIElements/Modal/Reports/Summery/ReservationSalesReport";
+import CashFlowSummaryReport from "@/components/UIElements/Modal/Reports/Summery/CashFlowSummaryReport";
+import CashBookSummaryReport from "@/components/UIElements/Modal/Reports/Summery/CashBookSummaryReport";
+import BankHistoryReport from "@/components/UIElements/Modal/Reports/Summery/BankHistoryReport";
+import ShiftSummaryReport from "@/components/UIElements/Modal/Reports/Summery/ShiftSummaryReport";
+import { getSummaryReportTemplateKey } from "@/components/ReportTemplate/summaryReportTemplateKeys";
+
+const componentMap = {
+  CompanyWiseProfit,
+  StockBalance,
+  StockBalanceSimple: (props) => <StockBalance {...props} layout="simple" />,
+  StockBalanceDetail: (props) => <StockBalance {...props} layout="detail" />,
+  StockMovementReport: StockMovement,
+  StockMovementReportSimple: (props) => <StockMovement {...props} layout="simple" />,
+  ProfitabilityReport,
+  OutstandingReport,
+  SalesSummaryReport,
+  SalesPersonWiseSalesSummaryReport,
+  ReservationAppointmentTypeReport: UnifiedSummaryReportModal,
+  ReservationTypeReport: UnifiedSummaryReportModal,
+  ReservationSalesReport,
+  FiscalPeriodReport: UnifiedSummaryReportModal,
+  CashFlowSummaryReport,
+  CustomerPaymentSummaryReport,
+  DoctorWiseSalesSummaryReport: UnifiedSummaryReportModal,
+  CashBookSummaryReport,
+  ShipmentSummaryReport,
+  GoodsReceivedNotesSummaryReport,
+  GoodsReceivedNotesSummarySimpleReport: (props) => (
+    <GoodsReceivedNotesSummaryReport {...props} layout="simple" />
+  ),
+  PurchaseOrderNotesSummaryReport,
+  DailyDepositSummary: UnifiedSummaryReportModal,
+  BankHistoryReport,
+  ShiftSummaryReport,
+  MatrimonialProfileQualityReport: MatrimonialSummaryReportModal,
+  MatrimonialSubscriptionSummaryReport: MatrimonialSummaryReportModal,
+  MatrimonialEngagementSummaryReport: MatrimonialSummaryReportModal };
+
+// Earlier seeds created these names, then the overview reports were re-seeded
+// under the *Simple keys. The old rows have no modal and were falling into Sales.
+const OBSOLETE_SUMMARY_REPORTS = new Set([
+  "StockBalanceOverview",
+  "GoodsReceivedNotesSummaryOverviewReport",
+  "StockMovementOverviewReport",
+]);
+
+// Names shown before the API is restarted and re-seeds ReportsSettings.Name.
+const REPORT_TITLE_OVERRIDES = {
+  GoodsReceivedNotesSummarySimpleReport: "GRN Overview Summary Report",
+  StockBalanceSimple: "Stock Balance Overview Summary Report",
+  StockBalanceDetail: "Stock Balance Overview Detail Report",
+};
+
+// Frontend-only categorization for Summary Reports.
+// Backend currently returns: { id, reportName, title, documentName, isPermissionEnabled } with no module field.
+// Per requirement, we show module groups: Inventory, Sales, Finance, Reservation.
+const REPORT_MODULE_MAP = {
+  // Sales
+  SalesSummaryReport: "Sales",
+  SalesPersonWiseSalesSummaryReport: "Sales",
+  DoctorWiseSalesSummaryReport: "Sales",
+  OutstandingReport: "Sales",
+  CustomerPaymentSummaryReport: "Sales",
+
+  // Inventory (includes purchasing-related summaries)
+  GoodsReceivedNotesSummaryReport: "Inventory",
+  GoodsReceivedNotesSummarySimpleReport: "Inventory",
+  PurchaseOrderNotesSummaryReport: "Inventory",
+  StockBalance: "Inventory",
+  StockBalanceSimple: "Inventory",
+  StockBalanceDetail: "Inventory",
+  StockMovementReport: "Inventory",
+  StockMovementReportSimple: "Inventory",
+  ShipmentSummaryReport: "Inventory",
+
+  // Finance
+  CashBookSummaryReport: "Finance",
+  CashFlowSummaryReport: "Finance",
+  BankHistoryReport: "Finance",
+  DailyDepositSummary: "Finance",
+  CompanyWiseProfit: "Finance",
+  ProfitabilityReport: "Finance",
+  FiscalPeriodReport: "Finance",
+  ShiftSummaryReport: "Finance",
+
+  // Reservation
+  ReservationAppointmentTypeReport: "Reservation",
+  ReservationTypeReport: "Reservation",
+  ReservationSalesReport: "Reservation",
+
+  // Matrimonial
+  MatrimonialProfileQualityReport: "Matrimonial",
+  MatrimonialSubscriptionSummaryReport: "Matrimonial",
+  MatrimonialEngagementSummaryReport: "Matrimonial" };
+
+const getReportModuleName = (report) => {
+  const explicit =
+    report?.moduleName ||
+    report?.module ||
+    report?.mainModuleName ||
+    report?.categoryName;
+
+  if (explicit && String(explicit).trim().length > 0) {
+    const raw = String(explicit).trim();
+    const norm = raw.toLowerCase();
+    // Force all incoming categories/modules into the 3 requested groups.
+    if (norm.includes("invent") || norm.includes("stock") || norm.includes("purchase")) return "Inventory";
+    if (norm.includes("reservation")) return "Reservation";
+    if (norm.includes("matrimonial")) return "Matrimonial";
+    if (norm.includes("sale") || norm.includes("customer")) return "Sales";
+    if (norm.includes("finan") || norm.includes("cash") || norm.includes("bank") || norm.includes("profit") || norm.includes("fiscal") || norm.includes("shift")) return "Finance";
+    // Unknown explicit module -> keep visible under Sales by default.
+    return "Sales";
+  }
+
+  const fromMap = REPORT_MODULE_MAP?.[report?.reportName];
+  if (fromMap) return fromMap;
+
+  // If a new report shows up that isn't mapped yet, keep it visible by defaulting to Sales.
+  return "Sales";
+};
+
+/** Load all enabled summary reports in one request (no UI pagination). */
+const SUMMARY_REPORTS_FETCH_SIZE = 10000;
+
+const SummeryReports = () => {
+  const [role, setRole] = useState(null);
+  const [expandedModule, setExpandedModule] = useState(null);
+  const [sequenceByTemplateKey, setSequenceByTemplateKey] = useState({});
+
+  const {
+    data: reports,
+    search,
+    setSearch,
+    fetchData: fetchReports,
+    loading,
+    error,
+      handleSearchChange,
+    handlePageChange,
+    handlePageSizeChange,
+    handleChangePage,
+    handleChangeRowsPerPage } = usePaginatedFetch(
+    role ? `ReportSetting/GetAllEnabledSummaryReportsByRoleIdPage?roleId=${role}` : null,
+    "",
+    SUMMARY_REPORTS_FETCH_SIZE,
+    false,
+    false
+  );
+
+
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      setRole(localStorage.getItem("role"));
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !role) return;
+    const token = localStorage.getItem("token");
+    if (!token) return;
+
+    let cancelled = false;
+    const loadSequences = async () => {
+      try {
+        const response = await fetch(`${BASE_URL}/ReportTemplate/GetDisplaySequences`, {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+        });
+        const data = await response.json().catch(() => null);
+        if (cancelled) return;
+        if (!response.ok) {
+          console.error("Failed to load summary report sequences", response.status, data);
+          setSequenceByTemplateKey({});
+          return;
+        }
+        const list = Array.isArray(data)
+          ? data
+          : Array.isArray(data?.result)
+            ? data.result
+            : Array.isArray(data?.Result)
+              ? data.Result
+              : [];
+        const next = {};
+        list.forEach((row) => {
+          const key = String(row.reportKey ?? row.ReportKey ?? "").trim().toUpperCase();
+          if (!key) return;
+          const value = row.displaySequence ?? row.DisplaySequence;
+          if (value == null || value === "") return;
+          const parsed = Number(value);
+          if (Number.isFinite(parsed)) next[key] = parsed;
+        });
+        setSequenceByTemplateKey(next);
+      } catch (err) {
+        console.error("Failed to load summary report sequences", err);
+      }
+    };
+
+    loadSequences();
+    return () => {
+      cancelled = true;
+    };
+  }, [role]);
+
+  const processedReports = useMemo(() => {
+    if (!reports || !Array.isArray(reports)) return [];
+    
+    return reports.filter((r) => {
+      const name = r?.reportName ?? r?.ReportName ?? r?.report_name ?? "";
+      return !OBSOLETE_SUMMARY_REPORTS.has(name);
+    }).map((r) => {
+      const reportName = r?.reportName ?? r?.ReportName ?? r?.report_name ?? "";
+      const title = REPORT_TITLE_OVERRIDES[reportName]
+        ?? (r?.title ?? r?.Title ?? r?.name ?? r?.Name ?? "");
+      const documentName = r?.documentName ?? r?.DocumentName ?? "";
+      const id = r?.id ?? r?.Id;
+      const templateKey = getSummaryReportTemplateKey(reportName);
+      const sequenceKey = templateKey ? String(templateKey).toUpperCase() : null;
+      const fromApi = r?.displaySequence ?? r?.DisplaySequence;
+      const fromApiParsed =
+        fromApi == null || fromApi === "" ? null : Number(fromApi);
+      const displaySequence =
+        fromApiParsed != null && Number.isFinite(fromApiParsed)
+          ? fromApiParsed
+          : sequenceKey && sequenceByTemplateKey[sequenceKey] != null
+            ? sequenceByTemplateKey[sequenceKey]
+            : null;
+      
+      const ReportComponent = componentMap[reportName];
+      
+      return {
+        ...r,
+        id,
+        reportName,
+        title,
+        documentName,
+        templateKey,
+        displaySequence,
+        component: ReportComponent
+          ? React.createElement(ReportComponent, {
+              docName: documentName,
+              reportName: reportName })
+          : null };
+    });
+  }, [reports, sequenceByTemplateKey]);
+
+  const groupedReports = useMemo(() => {
+    const groups = processedReports.reduce((acc, report) => {
+      const moduleName = getReportModuleName(report);
+      if (!acc[moduleName]) acc[moduleName] = [];
+      acc[moduleName].push(report);
+      return acc;
+    }, {});
+
+    // Keep a consistent module ordering (as requested).
+    const preferredOrder = ["Inventory", "Sales", "Finance", "Reservation", "Matrimonial"];
+    
+    const modulesWithReports = Object.keys(groups).filter(
+      (moduleName) => groups[moduleName] && groups[moduleName].length > 0
+    );
+    
+    const sortedModuleNames = modulesWithReports.sort((a, b) => {
+      const ai = preferredOrder.indexOf(a);
+      const bi = preferredOrder.indexOf(b);
+      if (ai !== -1 || bi !== -1) return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+      return a.localeCompare(b);
+    });
+
+    const sortBySequence = (a, b) => {
+      const aSeq = a.displaySequence;
+      const bSeq = b.displaySequence;
+      const aHas = aSeq != null && Number.isFinite(Number(aSeq));
+      const bHas = bSeq != null && Number.isFinite(Number(bSeq));
+      if (aHas && bHas) return Number(aSeq) - Number(bSeq);
+      if (aHas) return -1;
+      if (bHas) return 1;
+      return String(a.title || a.reportName || "").localeCompare(
+        String(b.title || b.reportName || "")
+      );
+    };
+
+    return sortedModuleNames.map((moduleName) => ({
+      moduleName,
+      reports: [...(groups[moduleName] || [])].sort(sortBySequence) }));
+  }, [processedReports]);
+
+  return (
+    <>
+      <div className={styles.pageTitle}>
+        <h1>Reports</h1>
+        <ul>
+          <li>
+            <Link href="/reports/summery-report">Reports</Link>
+          </li>
+        </ul>
+      </div>
+
+      <Grid
+        container
+        rowSpacing={1}
+        columnSpacing={{ xs: 1, sm: 1, md: 1, lg: 1, xl: 2 }}
+        alignItems="center"
+        my={2}
+      >
+        <Grid item xs={12} lg={4}>
+          <Search className="search-form">
+            <StyledInputBase
+              placeholder="Search reports.."
+              inputProps={{ "aria-label": "search" }}
+              value={search}
+              onChange={handleSearchChange}
+            />
+          </Search>
+        </Grid>
+      </Grid>
+
+      <Grid container my={2} spacing={2}>
+        <Grid item xs={12}>
+          {loading ? (
+            <Paper sx={{ p: 2 }}>
+              <List dense>
+                <ListItem>
+                  <ListItemText primary="Loading reports..." />
+                </ListItem>
+              </List>
+            </Paper>
+          ) : error ? (
+            <Paper sx={{ p: 2 }}>
+              <List dense>
+                <ListItem>
+                  <ListItemText primary={error} />
+                </ListItem>
+              </List>
+            </Paper>
+          ) : (
+            <>
+              {reports.length === 0 && (
+                <Paper sx={{ p: 2, mb: 2 }}>
+                  <List dense>
+                    <ListItem>
+                      <ListItemText primary="No enabled Summary Reports available for your role." />
+                    </ListItem>
+                  </List>
+                </Paper>
+              )}
+
+              {groupedReports.map(({ moduleName, reports: moduleReports }) => (
+                <Accordion
+                  key={moduleName}
+                  expanded={expandedModule === moduleName}
+                  onChange={() =>
+                    setExpandedModule((prev) => (prev === moduleName ? null : moduleName))
+                  }
+                  sx={{ mb: 1 }}
+                >
+                  <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                    <strong style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      {moduleName}
+                      <span style={{ fontWeight: 400, opacity: 0.75 }}>
+                        ({moduleReports.length})
+                      </span>
+                    </strong>
+                  </AccordionSummary>
+
+                  <AccordionDetails>
+                    <TableContainer component={Paper}>
+                      <Table className="dark-table">
+                        <TableHead>
+                          <TableRow>
+                            <TableCell>#</TableCell>
+                            <TableCell>Report Name</TableCell>
+                            <TableCell align="right">View Report</TableCell>
+                          </TableRow>
+                        </TableHead>
+                        <TableBody>
+                          {moduleReports.map((report, index) => (
+                            <TableRow key={report.id || `${moduleName}-${index}`}>
+                              <TableCell>{index + 1}</TableCell>
+                              <TableCell>{report.title || report.name}</TableCell>
+                              <TableCell align="right">{report.component}</TableCell>
+                            </TableRow>
+                          ))}
+                        </TableBody>
+                      </Table>
+                    </TableContainer>
+                  </AccordionDetails>
+                </Accordion>
+              ))}
+            </>
+          )}
+        </Grid>
+      </Grid>
+    </>
+  );
+};
+
+export default SummeryReports;

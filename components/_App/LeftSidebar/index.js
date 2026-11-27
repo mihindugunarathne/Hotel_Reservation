@@ -1,0 +1,486 @@
+import React, { useEffect, useState, useRef } from "react";
+import { Box } from "@mui/material";
+import { styled } from "@mui/material/styles";
+import { getSidebarData, SidebarData } from "./SidebarData";
+import SubMenu from "./SubMenu";
+import Link from "next/link";
+import ClearIcon from "@mui/icons-material/Clear";
+import IconButton from "@mui/material/IconButton";
+import IsAppSettingEnabled from "@/components/utils/IsAppSettingEnabled";
+import BASE_URL from "Base/api";
+import syncCurrentUserRole from "@/components/utils/syncCurrentUserRole";
+import { fetchAppCompanyLogo } from "@/components/utils/fetchDefaultCompany";
+import {
+  ProjectNo,
+  DEFAULT_COMPANY_LOGO,
+  fallbackToDefaultLogo,
+  PERMISSIONS_UPDATED_EVENT,
+} from "Base/catelogue";
+
+function findNavPermission(transformed, menuModuleId, sub) {
+  const moduleId = Number(sub.permissionModuleId ?? menuModuleId);
+  const categoryId = Number(sub.categoryId);
+  return transformed.find(
+    (t) => Number(t.ModuleId) === moduleId && Number(t.CategoryId) === categoryId
+  );
+}
+
+/** Apply role permissions to sidebar subNav; supports one level of nested subNav (e.g. Master Data → HR). */
+function applyPermissionsToSubNav(subNav, moduleId, transformed, isHelpDeskSupport) {
+  if (!subNav?.length) return subNav;
+  return subNav.map((sub) => {
+    if (sub.subNav?.length) {
+      const nested = applyPermissionsToSubNav(sub.subNav, moduleId, transformed, isHelpDeskSupport);
+      return {
+        ...sub,
+        subNav: nested,
+        isAvailable: nested.some((n) => n.isAvailable),
+      };
+    }
+    if (sub.userTypeRestriction) {
+      if (!isHelpDeskSupport) {
+        return { ...sub, isAvailable: false };
+      }
+      const matched = findNavPermission(transformed, moduleId, sub);
+      return {
+        ...sub,
+        isAvailable: matched ? matched.IsAvailable : false,
+      };
+    }
+    const matched = findNavPermission(transformed, moduleId, sub);
+    return {
+      ...sub,
+      isAvailable: matched ? matched.IsAvailable : false,
+    };
+  });
+}
+
+/** Keep only items the user may see; nested parents remain if any child is visible. */
+function filterAvailableSubNav(subNav) {
+  if (!subNav?.length) return [];
+  return subNav
+    .map((sub) => {
+      if (sub.subNav?.length) {
+        return { ...sub, subNav: filterAvailableSubNav(sub.subNav) };
+      }
+      return sub;
+    })
+    .filter((sub) => {
+      if (sub.subNav?.length) {
+        return sub.subNav.length > 0;
+      }
+      return sub.isAvailable;
+    });
+}
+
+/** Permission type ids for Approval Level 1, 2 and 3. */
+const APPROVAL_PERMISSION_TYPES = { 1: 6, 2: 7, 3: 8 };
+
+function collectApprovalCategoryIds(items, ids = new Set()) {
+  (items || []).forEach((item) => {
+    if (item.requiredApprovalLevel && item.categoryId != null) {
+      ids.add(Number(item.categoryId));
+    }
+    collectApprovalCategoryIds(item.subNav, ids);
+  });
+  return ids;
+}
+
+async function fetchApprovalLevels(role, categoryId) {
+  const response = await fetch(
+    `${BASE_URL}/User/GetModuleCategoryPermissions?roleId=${role}&categoryId=${categoryId}`,
+    {
+      headers: {
+        Authorization: `Bearer ${localStorage.getItem("token")}`,
+        "Content-Type": "application/json",
+      },
+    }
+  );
+  if (!response.ok) return new Set();
+  const json = await response.json();
+  const rows = json?.result?.result;
+  if (!Array.isArray(rows)) return new Set();
+
+  const granted = new Set();
+  rows.forEach((row) => {
+    const type = Number(row.permissionType ?? row.PermissionType);
+    const active = row.isGranted ?? row.IsGranted ?? row.isActive ?? row.IsActive;
+    if (active === false || active === 0 || active === "0") return;
+    Object.entries(APPROVAL_PERMISSION_TYPES).forEach(([level, typeId]) => {
+      if (type === typeId) granted.add(Number(level));
+    });
+  });
+  return granted;
+}
+
+/** Hides items whose required Approval Level is not granted for their category. */
+function applyApprovalRequirements(subNav, approvalsByCategory) {
+  if (!subNav?.length) return subNav;
+  return subNav.map((sub) => {
+    if (sub.subNav?.length) {
+      const nested = applyApprovalRequirements(sub.subNav, approvalsByCategory);
+      return { ...sub, subNav: nested, isAvailable: nested.some((n) => n.isAvailable) };
+    }
+    if (!sub.requiredApprovalLevel) return sub;
+    const granted = approvalsByCategory.get(Number(sub.categoryId));
+    return {
+      ...sub,
+      isAvailable: Boolean(sub.isAvailable && granted?.has(sub.requiredApprovalLevel)),
+    };
+  });
+}
+
+const SERVICE_MODULE_ID = 28;
+const SERVICE_MODULE_CATEGORY_IDS = [196, 197, 198, 200, 201];
+
+function resolveSubNavAvailability(sub, menuModuleId, transformed) {
+  // Skip items with nested subNav - their availability is determined by children
+  if (sub.subNav?.length) {
+    return sub;
+  }
+
+  if (sub.userTypeRestriction) {
+    const userType = localStorage.getItem("type");
+    const isHelpDeskSupport = userType === "14" || userType === 14;
+
+    if (!isHelpDeskSupport) {
+      return { ...sub, isAvailable: false };
+    }
+  }
+
+  if (sub.serviceModuleAccess) {
+    const matched = transformed.find(
+      (t) =>
+        t.ModuleId === SERVICE_MODULE_ID &&
+        SERVICE_MODULE_CATEGORY_IDS.includes(t.CategoryId) &&
+        t.IsAvailable
+    );
+    return {
+      ...sub,
+      isAvailable: !!matched,
+      categoryId: matched?.CategoryId ?? sub.categoryId,
+    };
+  }
+
+  const matched = findNavPermission(transformed, menuModuleId, sub);
+  return {
+    ...sub,
+    isAvailable: matched ? matched.IsAvailable : false,
+  };
+}
+
+const SidebarNav = styled("nav")(({ theme }) => ({
+  background: "#fff",
+  boxShadow: "0px 4px 20px rgba(47, 143, 232, 0.07)",
+  width: "300px",
+  padding: "0 10px 16px",
+  height: "100vh",
+  display: "flex",
+  flexDirection: "column",
+  justifyContent: "flex-start",
+  alignItems: "stretch",
+  position: "fixed",
+  top: 0,
+  left: 0,
+  transition: "350ms",
+  zIndex: "10",
+  overflowY: "auto",
+  overflowX: "hidden",
+  overscrollBehavior: "contain",
+}));
+
+const SidebarWrap = styled("div")(({ theme }) => ({
+  width: "100%",
+  paddingBottom: "24px",
+  boxSizing: "border-box",
+}));
+
+const Sidebar = ({ toogleActive, onGrantedCheck, hoverMode = false }) => {
+  const { data: IsGarmentSystem } = IsAppSettingEnabled("IsGarmentSystem");
+  const [sidebarItems, setSidebarItems] = useState([]);
+  const [allItems, setAllItems] = useState([]);
+  const role = localStorage.getItem("role");
+  const [companyLogo, setCompanyLogo] = useState("");
+  const [permission, setPermission] = useState(true);
+  const availableItems = sidebarItems.filter((item) => item.IsAvailable);
+  const leaveTimeoutRef = useRef(null);
+
+  const warehouse = localStorage.getItem("warehouse");
+
+  const handleSetPermission = (bool) => {
+    setPermission(bool);
+  }
+
+  const fetchCompanyImage = async () => {
+    try {
+      const url = await fetchAppCompanyLogo(warehouse);
+      setCompanyLogo(url || "");
+    } catch (error) {
+      console.error("Error fetching company logo:", error);
+      setCompanyLogo("");
+    }
+  };
+
+  const fetchModulePermissions = async () => {
+    const role = localStorage.getItem("role");
+    try {
+      const response = await fetch(
+        `${BASE_URL}/User/GetRolePermissionByRolePermissionTypeId?roleId=${role}&permissionTypeId=1`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${localStorage.getItem("token")}`,
+            "Content-Type": "application/json",
+          },
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error("Failed to fetch usere");
+      }
+
+      const data = await response.json();
+      const transformed = data.result.map((item) => {
+        const navPermission = item.permissionTypes.find(
+          (p) => p.name === "Navigation"
+        );
+        return {
+          ModuleId: item.moduleId,
+          CategoryId: item.id,
+          IsAvailable: navPermission ? navPermission.isActive : false,
+        };
+      });
+      const userType = localStorage.getItem("type");
+      const isHelpDeskSupport = userType === "14" || userType === 14;
+
+      const rawItems = getSidebarData(IsGarmentSystem);
+
+      const approvalCategoryIds = [...collectApprovalCategoryIds(rawItems)];
+      const approvalResults = await Promise.all(
+        approvalCategoryIds.map((id) =>
+          fetchApprovalLevels(role, id).catch(() => new Set())
+        )
+      );
+      const approvalsByCategory = new Map(
+        approvalCategoryIds.map((id, i) => [id, approvalResults[i]])
+      );
+
+      const updatedItems = rawItems.map((menu) => {
+        const updatedMenu = { ...menu };
+
+        if (updatedMenu.subNav) {
+          updatedMenu.subNav = applyPermissionsToSubNav(
+            updatedMenu.subNav,
+            updatedMenu.ModuleId,
+            transformed,
+            isHelpDeskSupport
+          );
+          updatedMenu.subNav = updatedMenu.subNav.map((sub) =>
+            resolveSubNavAvailability(sub, updatedMenu.ModuleId, transformed)
+          );
+          updatedMenu.subNav = applyApprovalRequirements(updatedMenu.subNav, approvalsByCategory);
+        }
+
+        return updatedMenu;
+      });
+
+      setAllItems(updatedItems);
+
+      const filteredMenus = updatedItems
+        .map((menu) => {
+          if (menu.subNav) {
+            const filteredSubNav = filterAvailableSubNav(menu.subNav);
+            return {
+              ...menu,
+              subNav: filteredSubNav,
+              IsAvailable: filteredSubNav.length > 0,
+            };
+          }
+          return {
+            ...menu,
+            IsAvailable: true,
+          };
+        })
+        .filter((menu) => menu.IsAvailable);
+      setSidebarItems(filteredMenus);
+    } catch (error) {
+      console.error("Error fetching users:", error);
+    }
+  };
+  useEffect(() => {
+    fetchModulePermissions();
+    fetchCompanyImage();
+  }, [warehouse]);
+
+  useEffect(() => {
+    const reload = () => fetchModulePermissions();
+    window.addEventListener(PERMISSIONS_UPDATED_EVENT, reload);
+    return () => window.removeEventListener(PERMISSIONS_UPDATED_EVENT, reload);
+  });
+
+  useEffect(() => {
+    syncCurrentUserRole();
+    const onFocus = () => syncCurrentUserRole();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, []);
+
+  useEffect(() => {
+    if (onGrantedCheck) {
+      onGrantedCheck(permission);
+    }
+  }, [permission]);
+
+  const handleMouseLeave = () => {
+    // When hover mode is ON and mouse leaves sidebar, close it
+    if (hoverMode && toogleActive) {
+      // Add a small delay to prevent accidental closing
+      leaveTimeoutRef.current = setTimeout(() => {
+        toogleActive();
+      }, 200);
+    }
+  };
+
+  const handleMouseEnter = () => {
+    // Clear any pending close timeout when mouse enters sidebar
+    if (leaveTimeoutRef.current) {
+      clearTimeout(leaveTimeoutRef.current);
+      leaveTimeoutRef.current = null;
+    }
+  };
+
+  // Cleanup timeout on unmount
+  useEffect(() => {
+    return () => {
+      if (leaveTimeoutRef.current) {
+        clearTimeout(leaveTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  return (
+    <>
+      <div
+        className="leftSidebarDark"
+        onMouseLeave={handleMouseLeave}
+        onMouseEnter={handleMouseEnter}
+      >
+        <SidebarNav className="LeftSidebarNav">
+          <SidebarWrap>
+            <Box
+              sx={{
+                px: "10px",
+                display: "flex",
+                alignItems: "center",
+                height: "100px",
+                justifyContent: "space-between",
+              }}
+            >
+              <Link
+                href={ProjectNo === 2 ? "/dashboard/reservation" : "/"}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  height: "100%",
+                }}
+              >
+                {ProjectNo === 1 ? (
+                  <>
+                    <img
+                      src={companyLogo || DEFAULT_COMPANY_LOGO}
+                      onError={fallbackToDefaultLogo}
+                      alt="Logo"
+                      className="black-logo"
+                      style={{
+                        maxHeight: "100%",
+                        maxWidth: "180px",
+                        objectFit: "contain",
+                      }}
+                    />
+                    <img
+                      src={companyLogo || DEFAULT_COMPANY_LOGO}
+                      onError={fallbackToDefaultLogo}
+                      alt="Logo"
+                      className="white-logo"
+                      style={{
+                        maxHeight: "100%",
+                        maxWidth: "180px",
+                        objectFit: "contain",
+                        display: "none",
+                      }}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <img
+                      src="/images/db-logo.png"
+                      alt="Logo"
+                      className="black-logo"
+                      style={{
+                        maxHeight: "100%",
+                        maxWidth: "180px",
+                        objectFit: "contain",
+                      }}
+                    />
+                    <img
+                      src="/images/db-logo.png"
+                      alt="Logo"
+                      className="white-logo"
+                      style={{
+                        maxHeight: "100%",
+                        maxWidth: "180px",
+                        objectFit: "contain",
+                        display: "none",
+                      }}
+                    />
+                  </>
+                )}
+              </Link>
+
+              {/* Mobile Close Button */}
+              <IconButton
+                onClick={toogleActive}
+                size="small"
+                sx={{
+                  background: "rgb(253, 237, 237)",
+                  display: { lg: "none" },
+                }}
+              >
+                <ClearIcon />
+              </IconButton>
+
+              {/* Desktop Close Button */}
+              <IconButton
+                onClick={toogleActive}
+                size="small"
+                sx={{
+                  background: "rgb(253, 237, 237)",
+                  display: { xs: "none", lg: "flex" },
+                  "&:hover": {
+                    background: "rgb(250, 220, 220)",
+                  },
+                }}
+                aria-label="Close sidebar"
+              >
+                <ClearIcon />
+              </IconButton>
+            </Box>
+
+
+            {availableItems.map((item, index) => (
+              <SubMenu
+                item={item}
+                allItems={allItems}
+                key={index}
+                onCheckPermission={handleSetPermission}
+                hoverMode={hoverMode}
+              />
+            ))}
+          </SidebarWrap>
+        </SidebarNav>
+      </div>
+    </>
+  );
+};
+
+export default Sidebar;
