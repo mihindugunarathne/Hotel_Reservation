@@ -15,7 +15,9 @@ export default function BookingListRowMenu({
   onCheckIn,
   onCheckOut,
   fetchList,
+  touchTargets = false,
 }) {
+  const iconSx = touchTargets ? { width: 40, height: 40 } : {};
   const status = item.status ?? item.Status;
   const canCheckIn = update && status === BOOKING_STATUS.Confirmed;
   const canCheckOut = update && status === BOOKING_STATUS.CheckedIn;
@@ -30,7 +32,8 @@ export default function BookingListRowMenu({
     <Box component="span" sx={{ display: "inline-flex", alignItems: "center", flexWrap: "nowrap", gap: 0.25 }}>
       <Tooltip title="Open booking">
         <IconButton
-          size="small"
+          size={touchTargets ? "medium" : "small"}
+          sx={iconSx}
           component={Link}
           href={`/hotel-reservation/bookings/view/?id=${item.id}`}
           aria-label="Open booking"
@@ -41,7 +44,8 @@ export default function BookingListRowMenu({
       {canEdit ? (
         <Tooltip title="Edit booking">
           <IconButton
-            size="small"
+            size={touchTargets ? "medium" : "small"}
+            sx={iconSx}
             component={Link}
             href={`/hotel-reservation/bookings/edit/?id=${item.id}`}
             aria-label="Edit booking"
@@ -58,12 +62,35 @@ export default function BookingListRowMenu({
         />
       ) : null}
       {canCheckIn ? (
-        <Button size="small" variant="contained" onClick={() => onCheckIn(item.id)} sx={{ ml: 0.5 }}>
+        <Button
+          size={touchTargets ? "medium" : "small"}
+          variant="contained"
+          onClick={() => onCheckIn(item.id)}
+          sx={{
+            ml: 0.5,
+            fontWeight: 800,
+            textTransform: "none",
+            borderRadius: 2,
+            ...(touchTargets ? { minHeight: 40 } : {}),
+          }}
+        >
           Check in
         </Button>
       ) : null}
       {canCheckOut ? (
-        <Button size="small" variant="contained" color="secondary" onClick={() => onCheckOut(item.id)} sx={{ ml: 0.5 }}>
+        <Button
+          size={touchTargets ? "medium" : "small"}
+          variant="contained"
+          color="secondary"
+          onClick={() => onCheckOut(item.id)}
+          sx={{
+            ml: 0.5,
+            fontWeight: 800,
+            textTransform: "none",
+            borderRadius: 2,
+            ...(touchTargets ? { minHeight: 40 } : {}),
+          }}
+        >
           Check out
         </Button>
       ) : null}

@@ -125,6 +125,8 @@ import SignIn from "./authentication/sign-in";
 
 import { ThemeProvider, CssBaseline, CircularProgress } from "@mui/material";
 import Layout from "@/components/_App/Layout";
+import HotelOperationsLayout from "@/components/hotel-reservation/HotelOperationsLayout";
+import { isHotelOperationsRoute } from "@/utils/hotel-reservation/hotelOperationsRoutes";
 import { useRouter } from "next/router";
 import { ProjectNo } from "Base/catelogue";
 import BASE_URL from "Base/api";
@@ -638,6 +640,7 @@ function MyApp({ Component, pageProps }) {
   };
   const publicPath = stripTrailingSlash((router.asPath || "").split("?")[0].split("#")[0]);
   const currentPathname = stripTrailingSlash(router.pathname || "");
+  const isHotelOperationsShell = isHotelOperationsRoute(currentPathname);
   const isPublicStandaloneRoute =
     noLayoutRoutes.some((route) => {
       const normalized = stripTrailingSlash(route);
@@ -645,7 +648,7 @@ function MyApp({ Component, pageProps }) {
     }) || publicPath.startsWith("/work-track/share")
     || publicPath.startsWith("/room-service/r/");
 
-  const shouldUseLayout = !isPublicStandaloneRoute;
+  const shouldUseLayout = !isPublicStandaloneRoute && !isHotelOperationsShell;
   const shouldCheckToken = !isPublicStandaloneRoute;
   const storedToken = typeof window !== "undefined" ? localStorage.getItem("token") : null;
   const sessionActive = isAccessTokenActive(token);
@@ -717,6 +720,10 @@ function MyApp({ Component, pageProps }) {
           <Layout>
             <Component key={router.asPath} {...pageProps} />
           </Layout>
+        ) : isHotelOperationsShell ? (
+          <HotelOperationsLayout>
+            <Component key={router.asPath} {...pageProps} />
+          </HotelOperationsLayout>
         ) : (
           <Component key={router.asPath} {...pageProps} />
         )}

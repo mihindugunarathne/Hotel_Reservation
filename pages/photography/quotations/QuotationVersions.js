@@ -1,49 +1,38 @@
 import React, { useEffect, useState, useRef } from "react";
 import {
+  Alert,
   Box,
   Button,
-  Modal,
-  Typography,
-  IconButton,
-  Tooltip,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableRow,
-  Divider,
-  CircularProgress,
-  Stack,
-  Paper,
-  Grid,
+  ButtonBase,
   Chip,
+  CircularProgress,
+  Dialog,
+  IconButton,
+  Skeleton,
+  Stack,
+  Tooltip,
+  Typography,
+  useMediaQuery,
 } from "@mui/material";
+import { useTheme } from "@mui/material/styles";
 import HistoryIcon from "@mui/icons-material/History";
 import VisibilityIcon from "@mui/icons-material/Visibility";
 import PrintIcon from "@mui/icons-material/Print";
+import CloseIcon from "@mui/icons-material/Close";
+import ArrowUpwardIcon from "@mui/icons-material/ArrowUpward";
+import ArrowDownwardIcon from "@mui/icons-material/ArrowDownward";
 import { toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import BASE_URL from "Base/api";
-import { DEFAULT_COMPANY_LOGO } from "Base/catelogue";
-import { formatCurrency, formatDate } from "@/components/utils/formatHelper";
+import {
+  formatCurrency,
+  formatDate,
+  formatDateWithTime,
+} from "@/components/utils/formatHelper";
 import {
   DEFAULT_RESERVATION_COMPANY,
   fetchCompanyForDocumentSource,
 } from "@/components/Photography/reservationCompany";
-
-const style = {
-  position: "absolute",
-  top: "50%",
-  left: "50%",
-  transform: "translate(-50%, -50%)",
-  width: { xs: "calc(100% - 24px)", md: "calc(100% - 48px)", xl: 1200 },
-  maxHeight: "90vh",
-  overflowY: "auto",
-  bgcolor: "background.paper",
-  boxShadow: 24,
-  p: 3,
-  borderRadius: 2,
-};
 
 const valueOf = (source, lower, upper, fallback = "") =>
   source?.[lower] ?? source?.[upper] ?? fallback;
@@ -72,6 +61,20 @@ const normalizeSnapshot = (snapshot = {}) => ({
       isIncluded: valueOf(item, "isIncluded", "IsIncluded", true),
     })),
   })),
+  quotationItems: (
+    valueOf(snapshot, "quotationItems", "QuotationItems", []) || []
+  ).map((item) => ({
+    itemName: valueOf(item, "itemName", "ItemName"),
+    unitPrice: valueOf(item, "unitPrice", "UnitPrice", 0),
+    qty: valueOf(item, "qty", "Qty", 1),
+    lineTotal: valueOf(
+      item,
+      "lineTotal",
+      "LineTotal",
+      Number(item.unitPrice || item.UnitPrice || 0) *
+        Number(item.qty || item.Qty || 1),
+    ),
+  })),
   addOns: (valueOf(snapshot, "addOns", "AddOns", []) || []).map((addOn) => ({
     name: valueOf(addOn, "name", "Name"),
     price: valueOf(addOn, "price", "Price", 0),
@@ -99,6 +102,11 @@ const normalizeSnapshot = (snapshot = {}) => ({
 const versionDate = (version) =>
   version.savedAt || version.createdOn || version.CreatedOn || "";
 
+const versionKey = (version) => `${version.source}-${version.id}`;
+
+const versionNetTotal = (version) =>
+  Number(version.netTotal ?? version.snapshot?.netTotal ?? 0) || 0;
+
 const sortVersions = (items) =>
   [...items].sort((a, b) => {
     const dateDifference =
@@ -108,7 +116,143 @@ const sortVersions = (items) =>
     return (Number(b.versionNo) || 0) - (Number(a.versionNo) || 0);
   });
 
+const statusColor = (status) => {
+  switch (status) {
+    case "Approved":
+    case "Sent":
+      return "success";
+    case "Rejected":
+    case "Cancelled":
+      return "error";
+    case "Pending":
+      return "warning";
+    default:
+      return "default";
+  }
+};
+
+// The printable document is copied via innerHTML into a print iframe, so it must
+// use inline styles only (no MUI / sx).
+const docText = { fontSize: 12.5, margin: "0 0 3px 0" };
+const docMuted = { ...docText, color: "#444" };
+const docLabel = {
+  fontSize: 10,
+  fontWeight: 700,
+  letterSpacing: "0.6px",
+  textTransform: "uppercase",
+  color: "#8a8a8a",
+  marginBottom: 6,
+};
+const th = (align = "left") => ({
+  textAlign: align,
+  fontSize: 10.5,
+  textTransform: "uppercase",
+  letterSpacing: "0.4px",
+  color: "#6b6b6b",
+  fontWeight: 700,
+  padding: "8px 6px",
+  borderBottom: "1.5px solid #1a1a1a",
+  whiteSpace: "nowrap",
+});
+const td = (align = "left") => ({
+  padding: "12px 6px",
+  borderBottom: "1px solid #e5e5e5",
+  fontSize: 12.5,
+  textAlign: align,
+  verticalAlign: "top",
+});
+const totalCell = (align = "left") => ({
+  padding: "8px 6px",
+  fontSize: 12.5,
+  textAlign: align,
+});
+const grandTotalCell = (align = "left") => ({
+  padding: "10px 6px 8px",
+  fontSize: 13.5,
+  fontWeight: 700,
+  textAlign: align,
+  borderTop: "1.5px solid #1a1a1a",
+});
+
+function VersionListItem({ version, previous, isLatest, isSelected, onSelect }) {
+  const delta = previous ? versionNetTotal(version) - versionNetTotal(previous) : 0;
+
+  return (
+    <ButtonBase
+      onClick={onSelect}
+      aria-current={isSelected ? "true" : undefined}
+      sx={{
+        width: "100%",
+        textAlign: "left",
+        display: "block",
+        borderRadius: 1.5,
+        px: 1.5,
+        py: 1.25,
+        border: "1px solid",
+        borderColor: isSelected ? "primary.main" : "divider",
+        bgcolor: isSelected ? "action.selected" : "background.paper",
+        boxShadow: isSelected ? "inset 3px 0 0 0 currentColor" : "none",
+        color: isSelected ? "primary.main" : "inherit",
+        transition: "background-color 120ms, border-color 120ms",
+        "&:hover": { bgcolor: isSelected ? "action.selected" : "action.hover" },
+        "&.Mui-focusVisible": { outline: "2px solid", outlineColor: "primary.main" },
+      }}
+    >
+      <Stack direction="row" alignItems="center" spacing={0.75}>
+        <Typography sx={{ fontWeight: 700, fontSize: 14, color: "text.primary" }}>
+          v{version.versionNo}
+        </Typography>
+        {isLatest && (
+          <Chip label="Latest" size="small" color="primary" sx={{ height: 18, fontSize: 10.5 }} />
+        )}
+        {version.source === "local" && (
+          <Chip label="Unsaved" size="small" color="warning" sx={{ height: 18, fontSize: 10.5 }} />
+        )}
+        <Box flexGrow={1} />
+        <Chip
+          label={version.statusName || "-"}
+          size="small"
+          variant="outlined"
+          color={statusColor(version.statusName)}
+          sx={{ height: 20, fontSize: 11 }}
+        />
+      </Stack>
+
+      <Typography sx={{ fontSize: 12.5, color: "text.secondary", mt: 0.25 }} noWrap>
+        {version.note || "Updated"}
+      </Typography>
+
+      <Stack direction="row" alignItems="baseline" spacing={1} mt={0.75}>
+        <Typography sx={{ fontWeight: 600, fontSize: 13.5, color: "text.primary" }}>
+          LKR {formatCurrency(versionNetTotal(version))}
+        </Typography>
+        {previous && delta !== 0 && (
+          <Stack
+            direction="row"
+            alignItems="center"
+            sx={{ fontSize: 11.5, color: delta > 0 ? "success.main" : "error.main" }}
+          >
+            {delta > 0 ? (
+              <ArrowUpwardIcon sx={{ fontSize: 13 }} />
+            ) : (
+              <ArrowDownwardIcon sx={{ fontSize: 13 }} />
+            )}
+            {formatCurrency(Math.abs(delta))}
+          </Stack>
+        )}
+      </Stack>
+
+      <Typography sx={{ fontSize: 11.5, color: "text.disabled", mt: 0.25 }} noWrap>
+        {formatDateWithTime(versionDate(version)) || "-"}
+        {version.createdByName ? ` · ${version.createdByName}` : ""}
+      </Typography>
+    </ButtonBase>
+  );
+}
+
 export default function QuotationVersions({ quotation, canPrint = false, showView = false }) {
+  const theme = useTheme();
+  const isSmall = useMediaQuery(theme.breakpoints.down("md"));
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [versions, setVersions] = useState([]);
@@ -116,6 +260,7 @@ export default function QuotationVersions({ quotation, canPrint = false, showVie
   const [company, setCompany] = useState(DEFAULT_RESERVATION_COMPANY);
   const printRef = useRef(null);
   const printIframeRef = useRef(null);
+  const previewScrollRef = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -126,6 +271,10 @@ export default function QuotationVersions({ quotation, canPrint = false, showVie
       cancelled = true;
     };
   }, [quotation]);
+
+  useEffect(() => {
+    previewScrollRef.current?.scrollTo({ top: 0 });
+  }, [selected]);
 
   const handlePrint = () => {
     if (!printRef.current) return;
@@ -252,7 +401,77 @@ export default function QuotationVersions({ quotation, canPrint = false, showVie
   };
   const handleClose = () => setOpen(false);
 
+  const selectedIndex = selected
+    ? versions.findIndex((v) => versionKey(v) === versionKey(selected))
+    : -1;
+  const isLatestSelected = selectedIndex === 0;
+
+  const handleListKeyDown = (event) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+    event.preventDefault();
+    const next = selectedIndex + (event.key === "ArrowDown" ? 1 : -1);
+    if (next >= 0 && next < versions.length) setSelected(versions[next]);
+  };
+
   const snap = selected?.snapshot;
+
+  const versionList = (
+    <Box
+      component="nav"
+      aria-label="Quotation versions"
+      onKeyDown={handleListKeyDown}
+      sx={{
+        width: { xs: "100%", md: 300 },
+        flexShrink: 0,
+        borderRight: { md: "1px solid" },
+        borderBottom: { xs: "1px solid", md: "none" },
+        borderColor: "divider",
+        overflowY: "auto",
+        maxHeight: { xs: 220, md: "none" },
+        p: 1.5,
+        bgcolor: "background.paper",
+      }}
+    >
+      <Typography
+        sx={{
+          fontSize: 11,
+          fontWeight: 700,
+          letterSpacing: "0.6px",
+          textTransform: "uppercase",
+          color: "text.secondary",
+          px: 0.5,
+          mb: 1,
+        }}
+      >
+        {loading ? "Versions" : `${versions.length} version${versions.length === 1 ? "" : "s"}`}
+      </Typography>
+
+      {loading ? (
+        <Stack spacing={1}>
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} variant="rounded" height={92} />
+          ))}
+        </Stack>
+      ) : versions.length === 0 ? (
+        <Typography color="text.secondary" fontSize={13} px={0.5} py={2}>
+          No versions recorded yet.
+        </Typography>
+      ) : (
+        <Stack spacing={1}>
+          {versions.map((v, index) => (
+            <VersionListItem
+              key={versionKey(v)}
+              version={v}
+              previous={versions[index + 1]}
+              isLatest={index === 0}
+              isSelected={selected != null && versionKey(selected) === versionKey(v)}
+              onSelect={() => setSelected(v)}
+            />
+          ))}
+        </Stack>
+      )}
+    </Box>
+  );
 
   return (
     <>
@@ -264,164 +483,155 @@ export default function QuotationVersions({ quotation, canPrint = false, showVie
         </Tooltip>
       )}
       <Tooltip title="Version History" placement="top">
-        <IconButton size="small" onClick={handleOpen}>
+        <IconButton size="small" onClick={handleOpen} aria-label="version history">
           <HistoryIcon color="action" fontSize="inherit" />
         </IconButton>
       </Tooltip>
-      <Modal open={open} onClose={handleClose}>
-        <Box sx={style}>
-          <Typography sx={{ fontWeight: 500, fontSize: 16, mb: 1 }}>
-            Version History — {quotation.quotationNo}
-          </Typography>
 
-          <Grid container spacing={2} alignItems="flex-start">
-            <Grid item xs={12} md={4} lg={3}>
-              <Paper
-                variant="outlined"
-                sx={{
-                  p: 1,
-                  maxHeight: { xs: 320, md: "70vh" },
-                  overflowY: "auto",
-                }}
-              >
-                <Typography sx={{ fontWeight: 600, px: 1, py: 1 }}>
-                  Versions
+      <Dialog
+        open={open}
+        onClose={handleClose}
+        fullScreen={isSmall}
+        fullWidth
+        maxWidth="lg"
+        aria-labelledby="quotation-versions-title"
+        PaperProps={{
+          sx: {
+            height: { md: "90vh" },
+            borderRadius: { md: 2 },
+            overflow: "hidden",
+            display: "flex",
+            flexDirection: "column",
+          },
+        }}
+      >
+        {/* Header */}
+        <Stack
+          direction="row"
+          alignItems="center"
+          spacing={1.5}
+          sx={{ px: { xs: 2, md: 3 }, py: 1.75, borderBottom: "1px solid", borderColor: "divider" }}
+        >
+          <Box
+            sx={{
+              width: 36,
+              height: 36,
+              borderRadius: "50%",
+              bgcolor: "action.hover",
+              display: "grid",
+              placeItems: "center",
+              flexShrink: 0,
+            }}
+          >
+            <HistoryIcon fontSize="small" color="action" />
+          </Box>
+          <Box flexGrow={1} minWidth={0}>
+            <Typography id="quotation-versions-title" sx={{ fontWeight: 600, fontSize: 16 }} noWrap>
+              Version history
+            </Typography>
+            <Typography sx={{ fontSize: 12.5, color: "text.secondary" }} noWrap>
+              Quotation {quotation.quotationNo}
+              {quotation.customerName ? ` · ${quotation.customerName}` : ""}
+            </Typography>
+          </Box>
+          {canPrint && snap && (
+            <Tooltip
+              title={isLatestSelected ? "" : "Only the latest version can be printed"}
+              placement="bottom"
+            >
+              <span>
+                <Button
+                  variant="contained"
+                  size="small"
+                  startIcon={<PrintIcon />}
+                  onClick={handlePrint}
+                  disabled={!isLatestSelected}
+                  sx={{ textTransform: "none", boxShadow: "none" }}
+                >
+                  {isSmall ? "Print" : "Print quotation"}
+                </Button>
+              </span>
+            </Tooltip>
+          )}
+          <Tooltip title="Close">
+            <IconButton onClick={handleClose} aria-label="close" size="small">
+              <CloseIcon />
+            </IconButton>
+          </Tooltip>
+        </Stack>
+
+        {/* Body */}
+        <Box
+          sx={{
+            flex: 1,
+            minHeight: 0,
+            display: "flex",
+            flexDirection: { xs: "column", md: "row" },
+          }}
+        >
+          {versionList}
+
+          <Box
+            ref={previewScrollRef}
+            sx={{
+              flex: 1,
+              minWidth: 0,
+              overflowY: "auto",
+              bgcolor: (t) => (t.palette.mode === "dark" ? "background.default" : "#f4f5f7"),
+              p: { xs: 1.5, md: 3 },
+            }}
+          >
+            {loading ? (
+              <Box display="flex" justifyContent="center" alignItems="center" height="100%">
+                <CircularProgress size={28} />
+              </Box>
+            ) : !snap ? (
+              <Box display="flex" justifyContent="center" alignItems="center" height="100%">
+                <Typography color="text.secondary" fontSize={13}>
+                  Select a version to preview it.
                 </Typography>
-
-                {loading ? (
-                  <Box display="flex" justifyContent="center" py={4}>
-                    <CircularProgress size={28} />
-                  </Box>
-                ) : versions.length === 0 ? (
-                  <Typography color="text.secondary" py={2}>
-                    No versions recorded.
+              </Box>
+            ) : (
+              <Box sx={{ maxWidth: 860, mx: "auto" }}>
+                <Stack
+                  direction="row"
+                  alignItems="center"
+                  flexWrap="wrap"
+                  gap={1}
+                  mb={1.5}
+                >
+                  <Typography sx={{ fontWeight: 600, fontSize: 14 }}>
+                    Version {selected.versionNo}
                   </Typography>
-                ) : (
-                  <Table size="small">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell>Version</TableCell>
-                        <TableCell>Change</TableCell>
-                        <TableCell align="right">View</TableCell>
-                        <TableCell>Status</TableCell>
-                        <TableCell>Net Total</TableCell>
-                        <TableCell>By</TableCell>
-                        <TableCell>Date</TableCell>
-                        <TableCell>Source</TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {versions.map((v) => (
-                        <TableRow
-                          key={`${v.source}-${v.id}`}
-                          selected={
-                            selected?.id === v.id &&
-                            selected?.source === v.source
-                          }
-                        >
-                          <TableCell>v{v.versionNo}</TableCell>
-                          <TableCell>{v.note}</TableCell>
-                          <TableCell align="right">
-                            <Button
-                              size="small"
-                              variant="contained"
-                              onClick={() => setSelected(v)}
-                              sx={{
-                                minWidth: 58,
-                                px: 1.5,
-                                py: 0.35,
-                                textTransform: "none",
-                                backgroundColor:
-                                  selected?.id === v.id &&
-                                  selected?.source === v.source
-                                    ? "#1a1a1a"
-                                    : "#f0f0f0",
-                                color:
-                                  selected?.id === v.id &&
-                                  selected?.source === v.source
-                                    ? "#fff"
-                                    : "#1a1a1a",
-                                boxShadow: "none",
-                                "&:hover": {
-                                  backgroundColor: "#333",
-                                  color: "#fff",
-                                  boxShadow: "none",
-                                },
-                              }}
-                            >
-                              View
-                            </Button>
-                          </TableCell>
-                          <TableCell>
-                            <Chip
-                              size="small"
-                              label={v.statusName || "-"}
-                              color={
-                                v.statusName === "Approved"
-                                  ? "success"
-                                  : "default"
-                              }
-                            />
-                          </TableCell>
-                          <TableCell>{formatCurrency(v.netTotal)}</TableCell>
-                          <TableCell>{v.createdByName || "-"}</TableCell>
-                          <TableCell>{formatDate(versionDate(v))}</TableCell>
-                          <TableCell>
-                            {v.source === "local" ? (
-                              <Chip
-                                size="small"
-                                label="Local"
-                                color="warning"
-                              />
-                            ) : (
-                              <Chip size="small" label="Server" />
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
+                  <Chip
+                    size="small"
+                    label={selected.statusName || "-"}
+                    color={statusColor(selected.statusName)}
+                    sx={{ height: 20, fontSize: 11 }}
+                  />
+                  <Typography sx={{ fontSize: 12.5, color: "text.secondary" }}>
+                    {selected.note || "Updated"}
+                    {versionDate(selected) ? ` · ${formatDateWithTime(versionDate(selected))}` : ""}
+                    {selected.createdByName ? ` · by ${selected.createdByName}` : ""}
+                  </Typography>
+                </Stack>
+
+                {!isLatestSelected && (
+                  <Alert severity="info" sx={{ mb: 1.5, py: 0.25, fontSize: 12.5 }}>
+                    You are viewing an older version. The latest is v{versions[0]?.versionNo}.
+                  </Alert>
                 )}
-              </Paper>
-            </Grid>
 
-            <Grid item xs={12} md={8} lg={9}>
-              {snap ? (
-                <Box>
-                  <Stack
-                    direction="row"
-                    justifyContent="space-between"
-                    alignItems="center"
-                    mb={2}
-                  >
-                    <Typography sx={{ fontWeight: 600, fontSize: 16 }}>
-                      Version {selected.versionNo} Details
-                    </Typography>
-                    <Stack direction="row" spacing={1.5} alignItems="center">
-                      {canPrint && selected?.id === versions[0]?.id && (
-                        <Button
-                          variant="contained"
-                          size="small"
-                          startIcon={<PrintIcon />}
-                          onClick={handlePrint}
-                          sx={{
-                            bgcolor: "#1a1a1a",
-                            "&:hover": { bgcolor: "#000" },
-                          }}
-                        >
-                          Print Quotation
-                        </Button>
-                      )}
-                      <Button variant="outlined" onClick={handleClose}>
-                        Close
-                      </Button>
-                    </Stack>
-                  </Stack>
-
-                  <Divider sx={{ mb: 2 }} />
-
-                  {/* Printable Content — plain HTML + inline styles so it survives
-                      innerHTML being copied into the print window unchanged */}
+                <Box
+                  sx={{
+                    bgcolor: "#fff",
+                    borderRadius: 1,
+                    boxShadow: "0 1px 3px rgba(16,24,40,0.08), 0 1px 2px rgba(16,24,40,0.04)",
+                    overflowX: "auto",
+                  }}
+                >
+                  {/* Printable content: plain HTML + inline styles so it survives
+                      innerHTML being copied into the print iframe unchanged */}
                   <div
                     ref={printRef}
                     style={{
@@ -429,39 +639,24 @@ export default function QuotationVersions({ quotation, canPrint = false, showVie
                       color: "#1a1a1a",
                       fontSize: 13,
                       background: "#fff",
-                      padding: 16,
+                      padding: 32,
+                      minWidth: 600,
                     }}
                   >
-                    {/* Brand + heading row */}
                     <div
                       style={{
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "flex-end",
                         paddingBottom: 18,
                         marginBottom: 24,
                         borderBottom: "1px solid #cfcfcf",
                       }}
                     >
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                        }}
-                      >
-                        <img
-                          src={company.logoUrl || DEFAULT_RESERVATION_COMPANY.logoUrl}
-                          alt="Company Logo"
-                          style={{
-                            width: 120,
-                            height: "auto",
-                            objectFit: "contain",
-                          }}
-                        />
-                      </div>
+                      <img
+                        src={company.logoUrl || DEFAULT_RESERVATION_COMPANY.logoUrl}
+                        alt="Company Logo"
+                        style={{ width: 120, height: "auto", objectFit: "contain" }}
+                      />
                     </div>
 
-                    {/* FROM (left) + Quotation For (right) */}
                     <div
                       style={{
                         display: "flex",
@@ -474,134 +669,44 @@ export default function QuotationVersions({ quotation, canPrint = false, showVie
                       }}
                     >
                       <div style={{ flex: 1, minWidth: 220 }}>
-                        <div
-                          style={{
-                            fontSize: 10,
-                            fontWeight: 700,
-                            letterSpacing: "0.6px",
-                            textTransform: "uppercase",
-                            color: "#8a8a8a",
-                            marginBottom: 6,
-                          }}
-                        >
-                          From
-                        </div>
-                        <p style={{ fontSize: 12.5, margin: "0 0 3px 0" }}>
-                          {company.name || DEFAULT_RESERVATION_COMPANY.name}
-                        </p>
-                        {company.contactNumber ? (
-                          <p style={{ fontSize: 12.5, margin: "0 0 3px 0" }}>
-                            Phone: {company.contactNumber}
-                          </p>
-                        ) : null}
-                        {company.email ? (
-                          <p style={{ fontSize: 12.5, margin: "0 0 3px 0" }}>
-                            Email: {company.email}
-                          </p>
-                        ) : null}
-                        {company.contactPerson ? (
-                          <p style={{ fontSize: 12.5, margin: "0 0 3px 0" }}>
-                            Contact: {company.contactPerson}
-                          </p>
-                        ) : null}
-                        {company.description ? (
-                          <p style={{ fontSize: 12.5, margin: "0 0 3px 0" }}>
-                            {company.description}
-                          </p>
-                        ) : null}
+                        <div style={docLabel}>From</div>
+                        <p style={docText}>{company.name || DEFAULT_RESERVATION_COMPANY.name}</p>
+                        {company.contactNumber ? <p style={docText}>Phone: {company.contactNumber}</p> : null}
+                        {company.email ? <p style={docText}>Email: {company.email}</p> : null}
+                        {company.contactPerson ? <p style={docText}>Contact: {company.contactPerson}</p> : null}
+                        {company.description ? <p style={docText}>{company.description}</p> : null}
 
-                        <p
-                          style={{
-                            fontSize: 13.5,
-                            fontWeight: 700,
-                            margin: "12px 0 2px 0",
-                          }}
-                        >
+                        <p style={{ fontSize: 13.5, fontWeight: 700, margin: "12px 0 2px 0" }}>
                           {snap.eventTypeName || "-"}
                         </p>
-                        <p
-                          style={{
-                            fontSize: 12.5,
-                            color: "#444",
-                            margin: "0 0 3px 0",
-                          }}
-                        >
+                        <p style={docMuted}>
                           {snap.eventTime}
                           {snap.eventTime ? " | " : ""}
                           {formatDate(snap.eventDate)}
                         </p>
-                        {snap.venue && (
-                          <p
-                            style={{
-                              fontSize: 12.5,
-                              color: "#444",
-                              margin: "0 0 3px 0",
-                            }}
-                          >
-                            {snap.venue}
-                          </p>
-                        )}
-                        {snap.noOfGuests && (
-                          <p
-                            style={{
-                              fontSize: 12.5,
-                              color: "#444",
-                              margin: "0 0 3px 0",
-                            }}
-                          >
-                            Guests: {snap.noOfGuests}
-                          </p>
-                        )}
+                        {snap.venue && <p style={docMuted}>{snap.venue}</p>}
+                        {snap.noOfGuests ? <p style={docMuted}>Guests: {snap.noOfGuests}</p> : null}
                       </div>
 
-                      <div
-                        style={{ flex: 1, minWidth: 220, textAlign: "right" }}
-                      >
-                        <div
-                          style={{
-                            fontSize: 10,
-                            fontWeight: 700,
-                            letterSpacing: "0.6px",
-                            textTransform: "uppercase",
-                            color: "#8a8a8a",
-                            marginBottom: 6,
-                          }}
-                        >
-                          Quotation For
-                        </div>
-                        <p
-                          style={{
-                            fontSize: 12.5,
-                            fontWeight: 700,
-                            margin: "0 0 3px 0",
-                          }}
-                        >
-                          {snap.customerName || "-"}
-                        </p>
-                        {snap.customerMobileNo && (
-                          <p style={{ fontSize: 12.5, margin: "0 0 3px 0" }}>
-                            Phone: {snap.customerMobileNo}
-                          </p>
-                        )}
+                      <div style={{ flex: 1, minWidth: 220, textAlign: "right" }}>
+                        <div style={docLabel}>Quotation For</div>
+                        <p style={{ ...docText, fontWeight: 700 }}>{snap.customerName || "-"}</p>
+                        {snap.customerMobileNo && <p style={docText}>Phone: {snap.customerMobileNo}</p>}
 
                         <div style={{ marginTop: 12 }}>
-                          <p style={{ fontSize: 12.5, margin: "0 0 3px 0" }}>
-                            <span style={{ color: "#8a8a8a" }}>
-                              Quotation No:{" "}
-                            </span>
+                          <p style={docText}>
+                            <span style={{ color: "#8a8a8a" }}>Quotation No: </span>
                             <strong>{quotation.quotationNo}</strong>
                           </p>
-                          <p style={{ fontSize: 12.5, margin: "0 0 3px 0" }}>
+                          <p style={docText}>
                             <span style={{ color: "#8a8a8a" }}>Version: </span>
                             <strong>{selected.versionNo}</strong>
                           </p>
-                          <p style={{ fontSize: 12.5, margin: "0 0 3px 0" }}>
-                            <span style={{ color: "#8a8a8a" }}>
-                              Issue Date:{" "}
-                            </span>
-                            <strong>{formatDate(selected.createdOn)}</strong>
+                          <p style={docText}>
+                            <span style={{ color: "#8a8a8a" }}>Issue Date: </span>
+                            <strong>{formatDate(versionDate(selected))}</strong>
                           </p>
-                          <p style={{ fontSize: 12.5, margin: "0 0 3px 0" }}>
+                          <p style={docText}>
                             <span style={{ color: "#8a8a8a" }}>Status: </span>
                             <strong>{selected.statusName}</strong>
                           </p>
@@ -609,294 +714,92 @@ export default function QuotationVersions({ quotation, canPrint = false, showVie
                       </div>
                     </div>
 
-                    {/* Line items table */}
-                    <table
-                      style={{
-                        width: "100%",
-                        borderCollapse: "collapse",
-                        marginBottom: 20,
-                      }}
-                    >
+                    <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: 20 }}>
                       <thead>
                         <tr>
-                          <th
-                            style={{
-                              textAlign: "left",
-                              fontSize: 10.5,
-                              textTransform: "uppercase",
-                              letterSpacing: "0.4px",
-                              color: "#6b6b6b",
-                              fontWeight: 700,
-                              padding: "8px 6px",
-                              borderBottom: "1.5px solid #1a1a1a",
-                            }}
-                          >
-                            Package Name
-                          </th>
-                          <th
-                            style={{
-                              textAlign: "left",
-                              fontSize: 10.5,
-                              textTransform: "uppercase",
-                              letterSpacing: "0.4px",
-                              color: "#6b6b6b",
-                              fontWeight: 700,
-                              padding: "8px 6px",
-                              borderBottom: "1.5px solid #1a1a1a",
-                            }}
-                          >
-                            Description
-                          </th>
-                          <th
-                            style={{
-                              textAlign: "right",
-                              fontSize: 10.5,
-                              textTransform: "uppercase",
-                              letterSpacing: "0.4px",
-                              color: "#6b6b6b",
-                              fontWeight: 700,
-                              padding: "8px 6px",
-                              borderBottom: "1.5px solid #1a1a1a",
-                            }}
-                          >
-                            Unit Price
-                          </th>
-                          <th
-                            style={{
-                              textAlign: "center",
-                              fontSize: 10.5,
-                              textTransform: "uppercase",
-                              letterSpacing: "0.4px",
-                              color: "#6b6b6b",
-                              fontWeight: 700,
-                              padding: "8px 6px",
-                              borderBottom: "1.5px solid #1a1a1a",
-                            }}
-                          >
-                            Qty
-                          </th>
-                          <th
-                            style={{
-                              textAlign: "right",
-                              fontSize: 10.5,
-                              textTransform: "uppercase",
-                              letterSpacing: "0.4px",
-                              color: "#6b6b6b",
-                              fontWeight: 700,
-                              padding: "8px 6px",
-                              borderBottom: "1.5px solid #1a1a1a",
-                            }}
-                          >
-                            Amount
-                          </th>
+                          <th style={{ ...th(), width: "22%" }}>Package Name</th>
+                          <th style={th()}>Description</th>
+                          <th style={th("right")}>Unit Price</th>
+                          <th style={th("center")}>Qty</th>
+                          <th style={th("right")}>Amount</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {(snap.lines || []).map((l, idx) => (
-                          <tr key={idx}>
-                            <td
-                              style={{
-                                padding: "12px 6px",
-                                borderBottom: "1px solid #e5e5e5",
-                                fontSize: 12.5,
-                                verticalAlign: "top",
-                              }}
-                            >
-                              <div style={{ fontWeight: 700, marginBottom: 4 }}>
-                                {l.packageName}
-                              </div>
-                            </td>
-                            <td>
-                              {l.items && l.items.length > 0 && (
-                                <ul
-                                  style={{
-                                    paddingLeft: 14,
-                                    margin: "4px 0 0 0",
-                                  }}
-                                >
-                                  {l.items
-                                    .filter((i) => i.isIncluded !== false)
-                                    .map((item, iIdx) => (
+                        {(snap.lines || []).map((l, idx) => {
+                          const included = (l.items || []).filter((i) => i.isIncluded !== false);
+                          return (
+                            <tr key={`line-${idx}`}>
+                              <td style={{ ...td(), fontWeight: 700 }}>{l.packageName}</td>
+                              <td style={td()}>
+                                {included.length > 0 && (
+                                  <ul style={{ margin: 0, padding: 0, listStyle: "none" }}>
+                                    {included.map((item, iIdx) => (
                                       <li
                                         key={iIdx}
                                         style={{
                                           fontSize: 11.5,
                                           color: "#444",
+                                          lineHeight: 1.45,
+                                          paddingLeft: 12,
+                                          textIndent: -12,
                                           marginBottom: 2,
-                                          listStyle: "none",
                                         }}
                                       >
-                                        ° {item.lineText}
+                                        •&nbsp;&nbsp;{item.lineText}
                                       </li>
                                     ))}
-                                </ul>
-                              )}
-                            </td>
-                            <td
-                              style={{
-                                padding: "12px 6px",
-                                borderBottom: "1px solid #e5e5e5",
-                                fontSize: 12.5,
-                                textAlign: "right",
-                                verticalAlign: "top",
-                              }}
-                            >
-                              {formatCurrency(l.unitPrice)}
-                            </td>
-                            <td
-                              style={{
-                                padding: "12px 6px",
-                                borderBottom: "1px solid #e5e5e5",
-                                fontSize: 12.5,
-                                textAlign: "center",
-                                verticalAlign: "top",
-                              }}
-                            >
-                              {l.qty}
-                            </td>
-                            <td
-                              style={{
-                                padding: "12px 6px",
-                                borderBottom: "1px solid #e5e5e5",
-                                fontSize: 12.5,
-                                textAlign: "right",
-                                verticalAlign: "top",
-                              }}
-                            >
-                              {formatCurrency(l.lineTotal)}
-                            </td>
+                                  </ul>
+                                )}
+                              </td>
+                              <td style={td("right")}>{formatCurrency(l.unitPrice)}</td>
+                              <td style={td("center")}>{l.qty}</td>
+                              <td style={td("right")}>{formatCurrency(l.lineTotal)}</td>
+                            </tr>
+                          );
+                        })}
+                        {(snap.quotationItems || []).map((item, idx) => (
+                          <tr key={`item-${idx}`}>
+                            <td style={{ ...td(), fontWeight: 700 }}>{item.itemName}</td>
+                            <td style={{ ...td(), color: "#666", fontSize: 11.5 }}>Item</td>
+                            <td style={td("right")}>{formatCurrency(item.unitPrice)}</td>
+                            <td style={td("center")}>{item.qty}</td>
+                            <td style={td("right")}>{formatCurrency(item.lineTotal)}</td>
                           </tr>
                         ))}
                         {(snap.addOns || []).map((a, idx) => (
                           <tr key={`addon-${idx}`}>
-                            <td
-                              style={{
-                                padding: "12px 6px",
-                                borderBottom: "1px solid #e5e5e5",
-                                fontSize: 12.5,
-                              }}
-                            >
-                              {a.name} (Add-on)
-                            </td>
-                            <td
-                              style={{
-                                padding: "12px 6px",
-                                borderBottom: "1px solid #e5e5e5",
-                                fontSize: 12.5,
-                                textAlign: "right",
-                              }}
-                            >
-                              {formatCurrency(a.price)}
-                            </td>
-                            <td
-                              style={{
-                                padding: "12px 6px",
-                                borderBottom: "1px solid #e5e5e5",
-                                fontSize: 12.5,
-                                textAlign: "center",
-                              }}
-                            >
-                              {a.qty}
-                            </td>
-                            <td
-                              style={{
-                                padding: "12px 6px",
-                                borderBottom: "1px solid #e5e5e5",
-                                fontSize: 12.5,
-                                textAlign: "right",
-                              }}
-                            >
-                              {formatCurrency(a.lineTotal)}
-                            </td>
+                            <td style={{ ...td(), fontWeight: 700 }}>{a.name}</td>
+                            <td style={{ ...td(), color: "#666", fontSize: 11.5 }}>Add-on</td>
+                            <td style={td("right")}>{formatCurrency(a.price)}</td>
+                            <td style={td("center")}>{a.qty}</td>
+                            <td style={td("right")}>{formatCurrency(a.lineTotal)}</td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
 
-                    {/* Totals */}
-                    <div
-                      style={{
-                        marginLeft: "auto",
-                        width: 280,
-                        maxWidth: "100%",
-                      }}
-                    >
-                      <table
-                        style={{ width: "100%", borderCollapse: "collapse" }}
-                      >
+                    <div style={{ marginLeft: "auto", width: 300, maxWidth: "100%" }}>
+                      <table style={{ width: "100%", borderCollapse: "collapse" }}>
                         <tbody>
                           <tr>
-                            <td style={{ padding: "8px 6px", fontSize: 12.5 }}>
-                              Subtotal
-                            </td>
-                            <td
-                              style={{
-                                padding: "8px 6px",
-                                fontSize: 12.5,
-                                textAlign: "right",
-                              }}
-                            >
-                              {formatCurrency(snap.subTotal)}
-                            </td>
+                            <td style={totalCell()}>Subtotal</td>
+                            <td style={totalCell("right")}>{formatCurrency(snap.subTotal)}</td>
                           </tr>
                           {snap.discountAmount > 0 && (
                             <tr>
-                              <td
-                                style={{ padding: "8px 6px", fontSize: 12.5 }}
-                              >
-                                Discount
-                              </td>
-                              <td
-                                style={{
-                                  padding: "8px 6px",
-                                  fontSize: 12.5,
-                                  textAlign: "right",
-                                }}
-                              >
-                                -{formatCurrency(snap.discountAmount)}
-                              </td>
+                              <td style={totalCell()}>Discount</td>
+                              <td style={totalCell("right")}>-{formatCurrency(snap.discountAmount)}</td>
                             </tr>
                           )}
                           {snap.transportationCost > 0 && (
                             <tr>
-                              <td
-                                style={{ padding: "8px 6px", fontSize: 12.5 }}
-                              >
-                                Transportation
-                              </td>
-                              <td
-                                style={{
-                                  padding: "8px 6px",
-                                  fontSize: 12.5,
-                                  textAlign: "right",
-                                }}
-                              >
-                                {formatCurrency(snap.transportationCost)}
-                              </td>
+                              <td style={totalCell()}>Transportation</td>
+                              <td style={totalCell("right")}>{formatCurrency(snap.transportationCost)}</td>
                             </tr>
                           )}
                           <tr>
-                            <td
-                              style={{
-                                padding: "10px 6px 8px",
-                                fontSize: 13.5,
-                                fontWeight: 700,
-                                borderTop: "1.5px solid #1a1a1a",
-                              }}
-                            >
-                              Total
-                            </td>
-                            <td
-                              style={{
-                                padding: "10px 6px 8px",
-                                fontSize: 13.5,
-                                fontWeight: 700,
-                                textAlign: "right",
-                                borderTop: "1.5px solid #1a1a1a",
-                              }}
-                            >
-                              {formatCurrency(snap.netTotal)}
-                            </td>
+                            <td style={grandTotalCell()}>Total (LKR)</td>
+                            <td style={grandTotalCell("right")}>{formatCurrency(snap.netTotal)}</td>
                           </tr>
                         </tbody>
                       </table>
@@ -911,48 +814,19 @@ export default function QuotationVersions({ quotation, canPrint = false, showVie
                             color: "#444",
                           }}
                         >
-                          <strong style={{ color: "#1a1a1a" }}>Note:</strong>{" "}
-                          {snap.remark}
+                          <strong style={{ color: "#1a1a1a" }}>Note:</strong> {snap.remark}
                         </div>
                       )}
                     </div>
 
-                    <div
-                      style={{
-                        marginTop: 40,
-                        paddingTop: 16,
-                        borderTop: "1px solid #e5e5e5",
-                        textAlign: "center",
-                        color: "#8a8a8a",
-                        fontSize: 11,
-                      }}
-                    ></div>
-
-                    <div
-                      style={{
-                        textAlign: "right",
-                        marginTop: 20,
-                        padding: "10px 12px",
-                        color: "#444",
-                      }}
-                    >
-                      <img
-                        src="/images/IMG_4685.png"
-                        alt=""
-                        style={{
-                          width: 240,
-                          height: "auto",
-                          objectFit: "contain",
-                        }}
-                      />
-                    </div>
+                    <div style={{ marginTop: 40, borderTop: "1px solid #e5e5e5" }} />
                   </div>
                 </Box>
-              ) : null}
-            </Grid>
-          </Grid>
+              </Box>
+            )}
+          </Box>
         </Box>
-      </Modal>
+      </Dialog>
     </>
   );
 }

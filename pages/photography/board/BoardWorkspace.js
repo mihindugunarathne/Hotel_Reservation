@@ -42,6 +42,12 @@ const BOARD_CATEGORY = 344;
 const RESERVATION_CATEGORY = 225;
 const STORAGE_KEY = "photoKanbanDisplay";
 
+const boardStorageKey = () => {
+  if (typeof window === "undefined") return STORAGE_KEY;
+  const userId = localStorage.getItem("userid");
+  return userId ? `${STORAGE_KEY}:${userId}` : STORAGE_KEY;
+};
+
 const ALL_AGENTS_OPTION = { value: 0, label: "All", icon: null };
 
 /** Used until the agent types load, and if that request fails. */
@@ -127,7 +133,8 @@ const normalizeStatusCounts = (raw) => {
 const loadSettings = () => {
   if (typeof window === "undefined") return DEFAULT_SETTINGS;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const key = boardStorageKey();
+    const raw = localStorage.getItem(key) || (key !== STORAGE_KEY ? localStorage.getItem(STORAGE_KEY) : null);
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw);
     const merged = { ...DEFAULT_SETTINGS, ...parsed };
@@ -197,7 +204,7 @@ export default function BoardWorkspace({ mode = "manage" }) {
   const setSettings = useCallback((next) => {
     setSettingsState(next);
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ ...next, dateWindowV2: true }));
+      localStorage.setItem(boardStorageKey(), JSON.stringify({ ...next, dateWindowV2: true }));
     } catch {
       /* ignore */
     }
@@ -873,6 +880,7 @@ export default function BoardWorkspace({ mode = "manage" }) {
         statuses={statuses}
         eventTypes={eventTypes}
         teams={teams}
+        agentTypes={agentTypeOptions}
       />
     </Box>
   );

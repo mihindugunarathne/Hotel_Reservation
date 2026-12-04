@@ -262,7 +262,11 @@ export default function PhotographyQuotationList() {
                       </TableCell>
                       <TableCell>{item.eventTypeName}</TableCell>
                       <TableCell>{formatDate(item.eventDate)}</TableCell>
-                      <TableCell>{formatCurrency(item.netTotal)}</TableCell>
+                      <TableCell>
+                        {formatCurrency(
+                          (Number(item.netTotal) || 0) + (Number(item.pendingSubTotal) || 0)
+                        )}
+                      </TableCell>
                       <TableCell>{item.isOutOfColombo ? "Yes" : "No"}</TableCell>
                       <TableCell>
                         {statusBadge(item.statusName)}

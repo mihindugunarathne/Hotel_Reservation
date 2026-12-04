@@ -54,6 +54,22 @@ function shouldReloadAfterStaffLogin(target) {
 const PORTAL_GOLD = "#C5A028";
 const PORTAL_GOLD_HOVER = "#9E7E1A";
 
+const BACKEND_STARTING_RETRY_MS = 3000;
+const BACKEND_STARTING_MAX_WAIT_MS = 3 * 60 * 1000;
+
+/** Retries while the backend answers 503 during startup, so a cold start doesn't fail the login. */
+async function fetchWhileBackendStarts(url, init, onWaiting) {
+  const deadline = Date.now() + BACKEND_STARTING_MAX_WAIT_MS;
+  for (;;) {
+    const response = await fetch(url, init);
+    if (response.status !== 503 || Date.now() + BACKEND_STARTING_RETRY_MS > deadline) {
+      return response;
+    }
+    onWaiting();
+    await new Promise((resolve) => setTimeout(resolve, BACKEND_STARTING_RETRY_MS));
+  }
+}
+
 const SignInForm = ({ portalCustomerEntry = false }) => {
   const [showError, setShowError] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -143,7 +159,7 @@ const SignInForm = ({ portalCustomerEntry = false }) => {
 
     try {
       const identity = await getDeviceIdentity();
-      const response = await fetch(`${BASE_URL}/User/SignIn`, {
+      const response = await fetchWhileBackendStarts(`${BASE_URL}/User/SignIn`, {
         method: "POST",
         credentials: "include",
         headers: {
@@ -164,7 +180,8 @@ const SignInForm = ({ portalCustomerEntry = false }) => {
           DeviceFingerprint: identity.deviceFingerprint,
           BrowserInstanceId: identity.browserInstanceId,
         }),
-      });
+      }, () => setLoginNote("Server is starting up. Signing you in as soon as it's ready…"));
+      setLoginNote("");
       const responseData = await response.json();
 
       if (!response.ok) {

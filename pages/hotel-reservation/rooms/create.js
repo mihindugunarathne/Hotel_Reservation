@@ -1,30 +1,23 @@
 import React, { useEffect, useState } from "react";
-import { TextField, Typography } from "@mui/material";
+import { TextField, Typography, IconButton } from "@mui/material";
+import CloseIcon from "@mui/icons-material/Close";
+import AddIcon from "@mui/icons-material/Add";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Modal from "@mui/material/Modal";
+import {
+  POS_BLUE,
+  POS_INK,
+  posHeaderAddButtonSx,
+  posModalPaperSx,
+  posOutlinedButtonSx,
+  posPrimaryButtonSx,
+} from "@/utils/hotel-reservation/posTheme";
 import { Form, Formik } from "formik";
 import * as Yup from "yup";
 import { toast } from "react-toastify";
 import BASE_URL from "Base/api";
 import PhysicalRoomFormFields, { buildPhysicalRoomPayload } from "@/components/hotel-reservation/PhysicalRoomFormFields";
-
-const style = {
-  position: "absolute",
-  top: "50%",
-  left: "50%",
-  transform: "translate(-50%, -50%)",
-  width: { lg: 520, xs: 340 },
-  bgcolor: "background.paper",
-  boxShadow: 24,
-  p: 2,
-  maxHeight: "90vh",
-  overflow: "auto",
-  "& .MuiInputLabel-root.MuiInputLabel-shrink": {
-    bgcolor: "background.paper",
-    px: 0.75,
-  },
-};
 
 const schema = Yup.object({
   PropertyId: Yup.string().required("Property is required").test("pid", "Property is required", (v) => !!v && Number(v) > 0),
@@ -44,7 +37,14 @@ const emptyValues = (propertyId) => ({
   IsActive: true,
 });
 
-export default function AddPhysicalRoom({ fetchItems, defaultPropertyId, propertyOptions, roomTypeOptions, lockProperty }) {
+export default function AddPhysicalRoom({
+  fetchItems,
+  defaultPropertyId,
+  propertyOptions,
+  roomTypeOptions,
+  lockProperty,
+  triggerVariant = "text",
+}) {
   const [open, setOpen] = useState(false);
   const [properties, setProperties] = useState(propertyOptions || []);
   const [roomTypes, setRoomTypes] = useState(roomTypeOptions || []);
@@ -71,9 +71,16 @@ export default function AddPhysicalRoom({ fetchItems, defaultPropertyId, propert
 
   return (
     <>
-      <Button variant="outlined" onClick={() => setOpen(true)}>+ add room</Button>
+      <Button
+        variant={triggerVariant === "outlined" ? "contained" : "text"}
+        startIcon={<AddIcon />}
+        onClick={() => setOpen(true)}
+        sx={triggerVariant === "outlined" ? posHeaderAddButtonSx : { fontWeight: 800, textTransform: "none", color: POS_BLUE }}
+      >
+        Add room
+      </Button>
       <Modal open={open} onClose={() => setOpen(false)}>
-        <Box sx={style} className="bg-black">
+        <Box sx={posModalPaperSx}>
           <Formik
             enableReinitialize
             initialValues={emptyValues(initialPropertyId)}
@@ -98,7 +105,14 @@ export default function AddPhysicalRoom({ fetchItems, defaultPropertyId, propert
           >
             {({ values, setFieldValue, errors, touched, isSubmitting }) => (
               <Form>
-                <Typography variant="h6" sx={{ mb: 1 }}>Add physical room</Typography>
+                <Box display="flex" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
+                  <Typography variant="h6" fontWeight={800} sx={{ color: POS_INK }}>
+                    Add physical room
+                  </Typography>
+                  <IconButton aria-label="Close" onClick={() => setOpen(false)} size="small">
+                    <CloseIcon />
+                  </IconButton>
+                </Box>
                 {lockProperty && defaultPropertyId ? (
                   <TextField
                     fullWidth
@@ -126,9 +140,13 @@ export default function AddPhysicalRoom({ fetchItems, defaultPropertyId, propert
                   defaultPropertyId={defaultPropertyId}
                   hideProperty={lockProperty}
                 />
-                <Box display="flex" justifyContent="space-between" mt={2}>
-                  <Button onClick={() => setOpen(false)} disabled={isSubmitting}>Cancel</Button>
-                  <Button type="submit" variant="contained" disabled={isSubmitting}>Save</Button>
+                <Box display="flex" justifyContent="flex-end" gap={1} mt={2.5}>
+                  <Button onClick={() => setOpen(false)} disabled={isSubmitting} sx={posOutlinedButtonSx}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" variant="contained" disabled={isSubmitting} sx={posPrimaryButtonSx}>
+                    Save
+                  </Button>
                 </Box>
               </Form>
             )}

@@ -1,45 +1,54 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/router";
-import styles from "@/styles/PageTitle.module.css";
-import Link from "next/link";
 import Grid from "@mui/material/Grid";
-import Table from "@mui/material/Table";
-import TableBody from "@mui/material/TableBody";
-import TableCell from "@mui/material/TableCell";
-import TableContainer from "@mui/material/TableContainer";
-import TableHead from "@mui/material/TableHead";
-import TableRow from "@mui/material/TableRow";
-import Paper from "@mui/material/Paper";
 import {
   Box,
   Button,
   Chip,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   FormControl,
   InputLabel,
+  InputAdornment,
   MenuItem,
-  Pagination,
   Select,
   IconButton,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
   TextField,
   Tooltip,
   Typography,
 } from "@mui/material";
+import SearchIcon from "@mui/icons-material/Search";
+import HotelOperationsPageHeader from "@/components/hotel-reservation/HotelOperationsPageHeader";
+import HotelOperationsTablePagination from "@/components/hotel-reservation/HotelOperationsTablePagination";
 import CleaningServicesIcon from "@mui/icons-material/CleaningServices";
 import CheckCircleIcon from "@mui/icons-material/CheckCircle";
 import BuildIcon from "@mui/icons-material/Build";
 import { ToastContainer, toast } from "react-toastify";
-import { Search, StyledInputBase } from "@/styles/main/search-styles";
+import {
+  POS_BLUE,
+  POS_INK,
+  POS_MUTED,
+  posOutlinedButtonSx,
+  posPrimaryButtonSx,
+  posSearchFieldSx,
+  posTableCardSx,
+} from "@/utils/hotel-reservation/posTheme";
 import usePaginatedFetch from "@/components/hooks/usePaginatedFetch";
 import IsPermissionEnabled from "@/components/utils/IsPermissionEnabled";
 import AccessDenied from "@/components/UIElements/Permission/AccessDenied";
 import {
   CATEGORY,
   HOUSEKEEPING_STATE,
-  HOUSEKEEPING_STATE_COLOR,
   HOUSEKEEPING_STATE_LABEL,
 } from "@/utils/hotel-reservation/constants";
 import { apiOk } from "@/utils/hotel-reservation/api";
@@ -58,6 +67,21 @@ function toDateInput(value) {
   if (Number.isNaN(d.getTime())) return "";
   return d.toISOString().slice(0, 10);
 }
+
+function housekeepingChipSx(state) {
+  if (state === HOUSEKEEPING_STATE.Dirty) {
+    return { bgcolor: "#FEE2E2", color: "#B91C1C" };
+  }
+  if (state === HOUSEKEEPING_STATE.Cleaning) {
+    return { bgcolor: "#FEF3C7", color: "#B45309" };
+  }
+  if (state === HOUSEKEEPING_STATE.Ready) {
+    return { bgcolor: "#DCFCE7", color: "#15803D" };
+  }
+  return { bgcolor: "#F1F5F9", color: POS_MUTED };
+}
+
+const actionIconSx = { width: 40, height: 40 };
 
 export default function HotelReservationHousekeepingBoard() {
   const router = useRouter();
@@ -78,9 +102,11 @@ export default function HotelReservationHousekeepingBoard() {
     search,
     setSearch,
     setPage,
+    setPageSize,
     setFilter,
     fetchData: fetchList,
     setExtraQuery,
+    loading,
   } = usePaginatedFetch(
     "HotelReservationHousekeeping/GetHousekeepingBoardPaged",
     "",
@@ -205,37 +231,63 @@ export default function HotelReservationHousekeepingBoard() {
 
   if (!navigate) return <AccessDenied />;
 
-  const pageCount = Math.max(1, Math.ceil((totalCount || 0) / pageSize));
+  const listExtra = () => ({
+    ...(propertyFilter ? { propertyId: propertyFilter } : {}),
+  });
+
+  const listFilter = () => (stateFilter ? `State:${stateFilter}` : "");
+
+  const onPageChange = (p) => {
+    setPage(p);
+    fetchList(p, search, pageSize, false, listFilter(), listExtra());
+  };
+
+  const onPageSizeChange = (size) => {
+    setPageSize(size);
+    setPage(1);
+    fetchList(1, search, size, false, listFilter(), listExtra());
+  };
+
   const showStaffColumn = (list || []).some((r) => r.assignedStaffName);
 
   return (
     <>
       <ToastContainer />
-      <div className={styles.pageTitle}>
-        <h1>Housekeeping</h1>
-        <ul>
-          <li><Link href="/hotel-reservation/dashboard/">Hotel Reservation</Link></li>
-          <li>Housekeeping</li>
-        </ul>
-      </div>
-      <Grid container rowSpacing={1} columnSpacing={{ xs: 1, sm: 1, md: 1, lg: 1, xl: 2 }}>
-        <Grid item xs={12} lg={4}>
-          <Search className="search-form">
-            <StyledInputBase
-              placeholder="Search room, type, floor…"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                const filter = stateFilter ? `State:${stateFilter}` : "";
-                const extra = propertyFilter ? { propertyId: propertyFilter } : {};
-                fetchList(1, e.target.value, pageSize, false, filter, extra);
-                setPage(1);
-              }}
-            />
-          </Search>
-        </Grid>
-        <Grid item xs={12} sm={6} lg={3}>
-          <FormControl fullWidth size="small">
+      <HotelOperationsPageHeader
+        title="Housekeeping"
+        subtitle="Room status and maintenance"
+      />
+
+      <Stack spacing={2}>
+        <Stack direction={{ xs: "column", md: "row" }} spacing={1.5} flexWrap="wrap" useFlexGap>
+          <TextField
+            fullWidth
+            placeholder="Search room, type, floor…"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              const filter = stateFilter ? `State:${stateFilter}` : "";
+              const extra = propertyFilter ? { propertyId: propertyFilter } : {};
+              fetchList(1, e.target.value, pageSize, false, filter, extra);
+              setPage(1);
+            }}
+            sx={{ ...posSearchFieldSx, flex: { md: "1 1 280px" } }}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon sx={{ color: POS_MUTED, fontSize: 22 }} />
+                </InputAdornment>
+              ),
+            }}
+          />
+          <FormControl
+            size="small"
+            sx={{
+              minWidth: { xs: "100%", sm: 200 },
+              flex: { md: "0 1 200px" },
+              "& .MuiOutlinedInput-root": { borderRadius: 2.5, minHeight: 48, bgcolor: "#fff", fontWeight: 600 },
+            }}
+          >
             <InputLabel>Property</InputLabel>
             <Select value={propertyFilter} label="Property" onChange={(e) => setPropertyFilter(e.target.value)}>
               <MenuItem value="">All properties</MenuItem>
@@ -244,9 +296,14 @@ export default function HotelReservationHousekeepingBoard() {
               ))}
             </Select>
           </FormControl>
-        </Grid>
-        <Grid item xs={12} sm={6} lg={3}>
-          <FormControl fullWidth size="small">
+          <FormControl
+            size="small"
+            sx={{
+              minWidth: { xs: "100%", sm: 180 },
+              flex: { md: "0 1 180px" },
+              "& .MuiOutlinedInput-root": { borderRadius: 2.5, minHeight: 48, bgcolor: "#fff", fontWeight: 600 },
+            }}
+          >
             <InputLabel>Cleaning state</InputLabel>
             <Select value={stateFilter} label="Cleaning state" onChange={(e) => setStateFilter(e.target.value)}>
               <MenuItem value="">All</MenuItem>
@@ -255,139 +312,171 @@ export default function HotelReservationHousekeepingBoard() {
               ))}
             </Select>
           </FormControl>
-        </Grid>
-      </Grid>
-      <TableContainer component={Paper} sx={{ mt: 2 }}>
-        <Table className="dark-table">
-          <TableHead>
-            <TableRow>
-              <TableCell>Room</TableCell>
-              <TableCell>Type</TableCell>
-              <TableCell>Property</TableCell>
-              <TableCell>Occupancy</TableCell>
-              <TableCell>Cleaning</TableCell>
-              {showStaffColumn ? <TableCell>Assigned staff</TableCell> : null}
-              <TableCell>Next arrival</TableCell>
-              <TableCell align="right" sx={{ width: 120, minWidth: 120, whiteSpace: "nowrap" }}>Actions</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {!list?.length ? (
-              <TableRow>
-                <TableCell colSpan={showStaffColumn ? 8 : 7}><Typography color="text.secondary">No rooms</Typography></TableCell>
-              </TableRow>
-            ) : (
-              list.map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell>
-                    <Typography component="span" fontWeight={700} variant="body1">{row.roomNumber}</Typography>
-                    {row.floor ? <Typography variant="caption" display="block" color="text.secondary">Floor {row.floor}</Typography> : null}
-                    {row.inMaintenanceNow ? <Chip size="small" label="Maintenance today" color="default" sx={{ mt: 0.5 }} /> : null}
-                  </TableCell>
-                  <TableCell>{row.roomTypeName}{row.maxOccupancy ? ` (max ${row.maxOccupancy})` : ""}</TableCell>
-                  <TableCell>{row.propertyName}</TableCell>
-                  <TableCell>
-                    <Chip size="small" label={row.occupancyLabel} color={row.occupancyLabel === "Occupied" ? "info" : "default"} variant="outlined" />
-                  </TableCell>
-                  <TableCell>
-                    <Chip
-                      size="small"
-                      label={HOUSEKEEPING_STATE_LABEL[row.housekeepingState] || row.housekeepingState}
-                      color={HOUSEKEEPING_STATE_COLOR[row.housekeepingState] || "default"}
-                    />
-                  </TableCell>
-                  {showStaffColumn ? <TableCell>{row.assignedStaffName || "—"}</TableCell> : null}
-                  <TableCell>
-                    {row.nextArrival ? (
-                      <>
-                        {formatDt(row.nextArrival)}
-                        {row.nextArrivalBookingNo ? (
-                          <Typography variant="caption" display="block">{row.nextArrivalBookingNo}</Typography>
-                        ) : null}
-                      </>
-                    ) : "—"}
-                  </TableCell>
-                  <TableCell align="right" sx={{ width: 120, minWidth: 120, whiteSpace: "nowrap" }}>
-                    <Box
-                      component="span"
-                      sx={{
-                        display: "inline-flex",
-                        flexWrap: "nowrap",
-                        alignItems: "center",
-                        justifyContent: "flex-end",
-                        gap: 0,
-                      }}
-                    >
-                      {update && row.housekeepingState === HOUSEKEEPING_STATE.Dirty ? (
-                        <Tooltip title="Start cleaning">
-                          <IconButton
-                            size="small"
-                            color="primary"
-                            aria-label="Start cleaning"
-                            onClick={() => setActionOpen({ row, label: "Start cleaning", state: HOUSEKEEPING_STATE.Cleaning })}
-                          >
-                            <CleaningServicesIcon fontSize="inherit" />
-                          </IconButton>
-                        </Tooltip>
-                      ) : null}
-                      {update && row.housekeepingState === HOUSEKEEPING_STATE.Cleaning ? (
-                        <Tooltip title="Mark ready">
-                          <IconButton
-                            size="small"
-                            color="success"
-                            aria-label="Mark ready"
-                            onClick={() => setActionOpen({ row, label: "Mark ready", state: HOUSEKEEPING_STATE.Ready })}
-                          >
-                            <CheckCircleIcon fontSize="inherit" />
-                          </IconButton>
-                        </Tooltip>
-                      ) : null}
-                      {create ? (
-                        <Tooltip title="Maintenance blocks">
-                          <IconButton
-                            size="small"
-                            aria-label="Maintenance"
-                            onClick={() => openMaintenance(row)}
-                          >
-                            <BuildIcon fontSize="inherit" color="action" />
-                          </IconButton>
-                        </Tooltip>
-                      ) : null}
-                    </Box>
-                  </TableCell>
+        </Stack>
+
+        <Box sx={posTableCardSx}>
+          <TableContainer>
+            <Table size="medium">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Room</TableCell>
+                  <TableCell>Type</TableCell>
+                  <TableCell>Property</TableCell>
+                  <TableCell>Occupancy</TableCell>
+                  <TableCell>Cleaning</TableCell>
+                  {showStaffColumn ? <TableCell>Assigned staff</TableCell> : null}
+                  <TableCell>Next arrival</TableCell>
+                  <TableCell align="right" sx={{ minWidth: 140, whiteSpace: "nowrap" }}>Actions</TableCell>
                 </TableRow>
-              ))
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
-      {pageCount > 1 ? (
-        <Box display="flex" justifyContent="center" mt={2}>
-          <Pagination
-            count={pageCount}
-            page={page}
-            onChange={(_, p) => {
-              setPage(p);
-              const filter = stateFilter ? `State:${stateFilter}` : "";
-              const extra = propertyFilter ? { propertyId: propertyFilter } : {};
-              fetchList(p, search, pageSize, false, filter, extra);
-            }}
-          />
+              </TableHead>
+              <TableBody>
+                {loading && !list?.length ? (
+                  <TableRow>
+                    <TableCell colSpan={showStaffColumn ? 8 : 7}>
+                      <Stack direction="row" justifyContent="center" py={4}>
+                        <CircularProgress size={32} sx={{ color: POS_BLUE }} />
+                      </Stack>
+                    </TableCell>
+                  </TableRow>
+                ) : !list?.length ? (
+                  <TableRow>
+                    <TableCell colSpan={showStaffColumn ? 8 : 7}>
+                      <Typography sx={{ color: POS_MUTED, fontWeight: 600, py: 3, textAlign: "center" }}>
+                        No rooms match your filters.
+                      </Typography>
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  list.map((row) => {
+                    const hkChip = housekeepingChipSx(row.housekeepingState);
+                    const occupied = row.occupancyLabel === "Occupied";
+                    return (
+                      <TableRow key={row.id} hover sx={{ "&:hover": { bgcolor: "#F8FAFC" } }}>
+                        <TableCell>
+                          <Typography component="span" fontWeight={800} sx={{ color: POS_INK }}>
+                            {row.roomNumber}
+                          </Typography>
+                          {row.floor ? (
+                            <Typography variant="caption" display="block" sx={{ color: POS_MUTED }}>
+                              Floor {row.floor}
+                            </Typography>
+                          ) : null}
+                          {row.inMaintenanceNow ? (
+                            <Chip
+                              size="small"
+                              label="Maintenance today"
+                              sx={{ mt: 0.5, fontWeight: 800, borderRadius: 1.5, bgcolor: "#F1F5F9" }}
+                            />
+                          ) : null}
+                        </TableCell>
+                        <TableCell sx={{ fontWeight: 600 }}>
+                          {row.roomTypeName}{row.maxOccupancy ? ` (max ${row.maxOccupancy})` : ""}
+                        </TableCell>
+                        <TableCell>{row.propertyName}</TableCell>
+                        <TableCell>
+                          <Chip
+                            size="small"
+                            label={row.occupancyLabel}
+                            sx={{
+                              fontWeight: 800,
+                              borderRadius: 1.5,
+                              bgcolor: occupied ? "#DBEAFE" : "#F8FAFC",
+                              color: occupied ? "#1D4ED8" : POS_MUTED,
+                              border: occupied ? "none" : "1px solid #E2E8F0",
+                            }}
+                          />
+                        </TableCell>
+                        <TableCell>
+                          <Chip
+                            size="small"
+                            label={HOUSEKEEPING_STATE_LABEL[row.housekeepingState] || row.housekeepingState}
+                            sx={{ fontWeight: 800, borderRadius: 1.5, ...hkChip }}
+                          />
+                        </TableCell>
+                        {showStaffColumn ? <TableCell sx={{ fontWeight: 600 }}>{row.assignedStaffName || "—"}</TableCell> : null}
+                        <TableCell>
+                          {row.nextArrival ? (
+                            <>
+                              <Typography variant="body2" fontWeight={600}>{formatDt(row.nextArrival)}</Typography>
+                              {row.nextArrivalBookingNo ? (
+                                <Typography variant="caption" display="block" sx={{ color: POS_MUTED }}>
+                                  {row.nextArrivalBookingNo}
+                                </Typography>
+                              ) : null}
+                            </>
+                          ) : "—"}
+                        </TableCell>
+                        <TableCell align="right">
+                          <Stack direction="row" spacing={0.25} justifyContent="flex-end" alignItems="center">
+                            {update && row.housekeepingState === HOUSEKEEPING_STATE.Dirty ? (
+                              <Tooltip title="Start cleaning">
+                                <IconButton
+                                  size="medium"
+                                  aria-label="Start cleaning"
+                                  onClick={() => setActionOpen({ row, label: "Start cleaning", state: HOUSEKEEPING_STATE.Cleaning })}
+                                  sx={actionIconSx}
+                                >
+                                  <CleaningServicesIcon sx={{ color: POS_BLUE }} />
+                                </IconButton>
+                              </Tooltip>
+                            ) : null}
+                            {update && row.housekeepingState === HOUSEKEEPING_STATE.Cleaning ? (
+                              <Tooltip title="Mark ready">
+                                <IconButton
+                                  size="medium"
+                                  aria-label="Mark ready"
+                                  onClick={() => setActionOpen({ row, label: "Mark ready", state: HOUSEKEEPING_STATE.Ready })}
+                                  sx={actionIconSx}
+                                >
+                                  <CheckCircleIcon sx={{ color: "#15803D" }} />
+                                </IconButton>
+                              </Tooltip>
+                            ) : null}
+                            {create ? (
+                              <Tooltip title="Maintenance blocks">
+                                <IconButton
+                                  size="medium"
+                                  aria-label="Maintenance"
+                                  onClick={() => openMaintenance(row)}
+                                  sx={actionIconSx}
+                                >
+                                  <BuildIcon sx={{ color: POS_MUTED }} />
+                                </IconButton>
+                              </Tooltip>
+                            ) : null}
+                          </Stack>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
         </Box>
-      ) : null}
+
+        <HotelOperationsTablePagination
+          page={page}
+          pageSize={pageSize}
+          totalCount={totalCount}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+        />
+      </Stack>
 
       <Dialog open={!!actionOpen} onClose={() => setActionOpen(null)} maxWidth="xs" fullWidth>
-        <DialogTitle>{actionOpen?.label}</DialogTitle>
+        <DialogTitle sx={{ fontWeight: 800 }}>{actionOpen?.label}</DialogTitle>
         <DialogContent>
-          <Typography variant="body2">
+          <Typography variant="body2" sx={{ fontWeight: 600 }}>
             Room {actionOpen?.row?.roomNumber} ({actionOpen?.row?.propertyName})
           </Typography>
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setActionOpen(null)}>Back</Button>
+        <DialogActions sx={{ px: 2.5, pb: 2, gap: 1 }}>
+          <Button onClick={() => setActionOpen(null)} sx={posOutlinedButtonSx}>Back</Button>
           <Button
             variant="contained"
             onClick={() => runHousekeepingAction(actionOpen.row, actionOpen.state)}
+            sx={posPrimaryButtonSx}
           >
             Confirm
           </Button>
@@ -395,9 +484,9 @@ export default function HotelReservationHousekeepingBoard() {
       </Dialog>
 
       <Dialog open={!!maintOpen} onClose={() => setMaintOpen(null)} maxWidth="sm" fullWidth>
-        <DialogTitle>Maintenance — {maintOpen?.roomNumber}</DialogTitle>
+        <DialogTitle sx={{ fontWeight: 800 }}>Maintenance — {maintOpen?.roomNumber}</DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          <Typography variant="body2" sx={{ mb: 2, color: POS_MUTED, fontWeight: 600 }}>
             Blocks this room from sale for the selected dates. Overlapping bookings are rejected.
           </Typography>
           <Grid container spacing={1}>
@@ -459,9 +548,13 @@ export default function HotelReservationHousekeepingBoard() {
             </Box>
           ) : null}
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setMaintOpen(null)}>Close</Button>
-          {create ? <Button variant="contained" onClick={saveMaintenance}>Save block</Button> : null}
+        <DialogActions sx={{ px: 2.5, pb: 2, gap: 1 }}>
+          <Button onClick={() => setMaintOpen(null)} sx={posOutlinedButtonSx}>Close</Button>
+          {create ? (
+            <Button variant="contained" onClick={saveMaintenance} sx={posPrimaryButtonSx}>
+              Save block
+            </Button>
+          ) : null}
         </DialogActions>
       </Dialog>
     </>

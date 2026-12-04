@@ -310,7 +310,7 @@ export default function PhotographyTasks() {
 
   return (
     <>
-      <ToastContainer position="bottom-left" autoClose={3000} />
+      <ToastContainer position="top-right" autoClose={3000} />
 
       <div className={styles.pageTitle}>
         <h1>📋 Post-Wedding Tasks</h1>

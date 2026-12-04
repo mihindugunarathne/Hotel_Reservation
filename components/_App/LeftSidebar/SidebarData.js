@@ -620,6 +620,7 @@ export const getSidebarData = (IsGarmentSystem) => {
                         { title: "🏷️ Status", path: "/photography/statuses/", categoryId: 235, isAvailable: true },
                         { title: "🤝 Agents", path: "/photography/agents/", categoryId: 346, isAvailable: true },
                         { title: "🏢 Technicians", path: "/photography/technicians/", categoryId: 348, isAvailable: true },
+                        { title: "🔀 Task Status Mapping", path: "/photography/task-status-mapping/", categoryId: 235, isAvailable: true },
                         { title: "🎉 Event Type", path: "/photography/event-types/", categoryId: 343, isAvailable: true },
                         { title: "📦 Package Categories", path: "/photography/package-categories/", categoryId: 338, isAvailable: true },
                         { title: "📦 Packages", path: "/photography/packages/", categoryId: 339, isAvailable: true },
@@ -645,27 +646,14 @@ export const getSidebarData = (IsGarmentSystem) => {
                     title: "Overview",
                     isAvailable: true,
                     subNav: [
-                        { title: "Dashboard", path: "/hotel-reservation/dashboard/", categoryId: 360, isAvailable: true },
-                    ],
-                },
-                {
-                    title: "Operations",
-                    isAvailable: true,
-                    subNav: [
-                        { title: "Properties", path: "/hotel-reservation/properties/", categoryId: 358, isAvailable: true },
-                        { title: "Rooms", path: "/hotel-reservation/rooms/", categoryId: 358, isAvailable: true },
-                        { title: "Housekeeping", path: "/hotel-reservation/housekeeping/", categoryId: 358, isAvailable: true },
-                        { title: "Availability", path: "/hotel-reservation/availability/", categoryId: 361, isAvailable: true },
-                        { title: "Bookings", path: "/hotel-reservation/bookings/", categoryId: 361, isAvailable: true },
-                        { title: "Guests", path: "/hotel-reservation/guests/", categoryId: 363, isAvailable: true },
-                        { title: "Room service orders", path: "/hotel-reservation/room-service-orders/", categoryId: 364, isAvailable: true },
-                        { title: "Price quote (optional)", path: "/hotel-reservation/price-quote/", categoryId: 359, isAvailable: true },
+                        { title: "Front desk", path: "/hotel-reservation/dashboard/", categoryId: 360, isAvailable: true },
                     ],
                 },
                 {
                     title: "Setup",
                     isAvailable: true,
                     subNav: [
+                        { title: "Properties", path: "/hotel-reservation/properties/", categoryId: 358, isAvailable: true },
                         { title: "Accommodation Types", path: "/hotel-reservation/property-types/", categoryId: 354, isAvailable: true },
                         { title: "Room Types", path: "/hotel-reservation/room-types/", categoryId: 355, isAvailable: true },
                         { title: "Meals", path: "/hotel-reservation/meals/", categoryId: 356, isAvailable: true },

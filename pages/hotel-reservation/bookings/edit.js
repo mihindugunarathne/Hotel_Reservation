@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
-import styles from "@/styles/PageTitle.module.css";
 import {
   Alert,
   Autocomplete,
@@ -34,7 +33,24 @@ import {
   TableRow,
   TextField,
   Typography,
+  IconButton,
 } from "@mui/material";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined";
+import PeopleAltOutlinedIcon from "@mui/icons-material/PeopleAltOutlined";
+import ApartmentOutlinedIcon from "@mui/icons-material/ApartmentOutlined";
+import HolidayVillageOutlinedIcon from "@mui/icons-material/HolidayVillageOutlined";
+import KingBedOutlinedIcon from "@mui/icons-material/KingBedOutlined";
+import CardGiftcardOutlinedIcon from "@mui/icons-material/CardGiftcardOutlined";
+import RestaurantOutlinedIcon from "@mui/icons-material/RestaurantOutlined";
+import MeetingRoomOutlinedIcon from "@mui/icons-material/MeetingRoomOutlined";
+import NightsStayOutlinedIcon from "@mui/icons-material/NightsStayOutlined";
+import RemoveIcon from "@mui/icons-material/Remove";
+import AddIcon from "@mui/icons-material/Add";
+import SaveOutlinedIcon from "@mui/icons-material/SaveOutlined";
+import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
+import CloseIcon from "@mui/icons-material/Close";
+import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import { ToastContainer, toast } from "react-toastify";
 import BASE_URL from "Base/api";
 import AccessDenied from "@/components/UIElements/Permission/AccessDenied";
@@ -68,6 +84,7 @@ import {
   inventoryKeyFromLineFields,
   lineSelectionFromPackage,
   packageInventoryKey,
+  packageCompactLabel,
   packageDisplayName,
   packageDropdownLabel,
   packageMealSelections,
@@ -81,6 +98,15 @@ import { usePhysicalRoomLookups } from "@/utils/hotel-reservation/usePhysicalRoo
 import IncludedMealsPanel from "@/components/hotel-reservation/IncludedMealsPanel";
 import { buildPackageMealInclusionSnapshot } from "@/utils/hotel-reservation/packageMealInclusionPreview";
 import { panelSx, sectionCardSx } from "@/utils/hotel-reservation/panelSx";
+import HotelBookingLeaveDialog from "@/components/hotel-reservation/HotelBookingLeaveDialog";
+import HotelOperationsPageHeader from "@/components/hotel-reservation/HotelOperationsPageHeader";
+import { useHotelOperationsNav } from "@/components/hotel-reservation/HotelOperationsNavContext";
+import {
+  POS_MUTED,
+  posOutlinedButtonSx,
+  posPanelSx,
+  posPrimaryButtonSx,
+} from "@/utils/hotel-reservation/posTheme";
 
 const emptyRoomLine = () => ({
   AccommodationUnitId: BOOKING_ALL_UNITS_VALUE,
@@ -552,6 +578,1010 @@ function BookingSummaryPanel({
   );
 }
 
+
+
+
+const NAVY = "#0B1730";
+const BLUE = "#2563EB";
+const INK = "#0F172A";
+const MUTED = "#64748B";
+
+const fieldCardSx = {
+  bgcolor: "#fff",
+  border: "1px solid #E6EBF2",
+  borderRadius: 3,
+  px: 1.75,
+  py: 1.25,
+  minHeight: 84,
+  boxShadow: "0 1px 2px rgba(15,23,42,0.04)",
+  display: "flex",
+  flexDirection: "column",
+  justifyContent: "center",
+  position: "relative",
+};
+
+function lkr(n) {
+  if (n == null || n === "" || Number.isNaN(Number(n))) return "—";
+  const num = Number(n);
+  const digits = Number.isInteger(num) ? 0 : 2;
+  return `LKR ${num.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+}
+
+function prettyDate(iso) {
+  if (!iso) return "Select";
+  const day = String(iso).slice(0, 10);
+  const d = new Date(`${day}T00:00:00`);
+  if (Number.isNaN(d.getTime())) return "Select";
+  return d.toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+}
+
+function stayLabel(scope) {
+  const n = Number(scope);
+  if (n === STAY_PACKAGE_SCOPE.WholeProperty) return "Entire property";
+  if (n === STAY_PACKAGE_SCOPE.WholeUnit) return "Entire unit";
+  if (n === STAY_PACKAGE_SCOPE.IndividualRoom) return "Individual room";
+  return "";
+}
+
+function FieldLabel({ icon: Icon, children }) {
+  return (
+    <Stack direction="row" spacing={0.6} alignItems="center" sx={{ color: MUTED, mb: 0.35 }}>
+      {Icon ? <Icon sx={{ fontSize: 16 }} /> : null}
+      <Typography variant="caption" fontWeight={700} sx={{ fontSize: 12.5 }}>
+        {children}
+      </Typography>
+    </Stack>
+  );
+}
+
+function TouchSelect({ icon, label, value, onChange, disabled, placeholder, allowEmpty, children }) {
+  return (
+    <Box sx={{ ...fieldCardSx, opacity: disabled ? 0.65 : 1 }}>
+      <FieldLabel icon={icon}>{label}</FieldLabel>
+      <Select
+        value={value ?? ""}
+        onChange={onChange}
+        disabled={disabled}
+        displayEmpty
+        variant="standard"
+        disableUnderline
+        IconComponent={KeyboardArrowDownIcon}
+        renderValue={(selected) => {
+          const match = React.Children.toArray(children).find((child) => String(child?.props?.value) === String(selected));
+          const empty = selected === "" || selected == null;
+          if ((empty && !allowEmpty) || !match) {
+            return <Typography sx={{ color: "#94A3B8", fontWeight: 700 }}>{placeholder}</Typography>;
+          }
+          return (
+            <Typography noWrap fontWeight={800} sx={{ color: INK, fontSize: 15.5, pr: 2 }}>
+              {match.props.children}
+            </Typography>
+          );
+        }}
+        sx={{
+          width: "100%",
+          "& .MuiSelect-select": { py: 0.25, pr: "24px !important" },
+          "& .MuiSelect-icon": { color: MUTED, right: 0 },
+        }}
+        MenuProps={{
+          PaperProps: {
+            sx: {
+              maxHeight: 420,
+              borderRadius: 2,
+              mt: 0.5,
+              "& .MuiMenuItem-root": { minHeight: 52, fontSize: 16, fontWeight: 650 },
+            },
+          },
+        }}
+      >
+        {children}
+      </Select>
+    </Box>
+  );
+}
+
+function DateCard({ icon, label, value, onChange, disabled }) {
+  return (
+    <Box sx={{ ...fieldCardSx, opacity: disabled ? 0.65 : 1, minWidth: 200 }}>
+      <FieldLabel icon={icon}>{label}</FieldLabel>
+      <TextField
+        type="date"
+        fullWidth
+        disabled={disabled}
+        value={value ? String(value).slice(0, 10) : ""}
+        onChange={onChange}
+        inputProps={{ "aria-label": label }}
+        sx={{
+          "& .MuiInputBase-root": {
+            px: 0,
+            minHeight: 52,
+            fontWeight: 800,
+            fontSize: 16,
+            color: value ? INK : "#94A3B8",
+          },
+          "& input": {
+            py: 1.25,
+            cursor: disabled ? "not-allowed" : "pointer",
+          },
+          "& fieldset": { border: "none" },
+        }}
+      />
+    </Box>
+  );
+}
+
+function StepperField({ icon, label, value, onChange, min = 0, max = 99, disabled }) {
+  const n = Math.max(0, Number(value) || 0);
+  return (
+    <Box sx={{ ...fieldCardSx, minWidth: 148, opacity: disabled ? 0.65 : 1 }}>
+      <FieldLabel icon={icon}>{label}</FieldLabel>
+      <Stack direction="row" alignItems="center" justifyContent="space-between">
+        <IconButton
+          size="small"
+          disabled={disabled || n <= min}
+          onClick={() => onChange(Math.max(min, n - 1))}
+          sx={{ bgcolor: "#F1F5F9", width: 36, height: 36 }}
+        >
+          <RemoveIcon fontSize="small" />
+        </IconButton>
+        <Typography fontWeight={800} sx={{ fontSize: 18, minWidth: 24, textAlign: "center" }}>
+          {n}
+        </Typography>
+        <IconButton
+          size="small"
+          disabled={disabled || n >= max}
+          onClick={() => onChange(Math.min(max, n + 1))}
+          sx={{ bgcolor: "#F1F5F9", width: 36, height: 36 }}
+        >
+          <AddIcon fontSize="small" />
+        </IconButton>
+      </Stack>
+    </Box>
+  );
+}
+
+function SummaryRow({ icon: Icon, label, value }) {
+  return (
+    <Stack direction="row" alignItems="center" spacing={1.25} sx={{ py: 0.7 }}>
+      <Icon sx={{ fontSize: 18, color: MUTED }} />
+      <Typography variant="body2" sx={{ color: MUTED, width: 92, flexShrink: 0 }}>
+        {label}
+      </Typography>
+      <Typography variant="body2" fontWeight={700} sx={{ color: INK, textAlign: "right", flex: 1, lineHeight: 1.35 }}>
+        {value || "—"}
+      </Typography>
+    </Stack>
+  );
+}
+
+const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "00", "enter"];
+
+function NewBookingTouchScreen({
+  form,
+  setForm,
+  setScheduleTouched,
+  properties,
+  packages,
+  unitSelectOptions,
+  selectedPackage,
+  windowForPackage,
+  mealSelections,
+  roomsForLine,
+  quoteTotal,
+  guestOptions,
+  searchGuests,
+  setCreateGuestProfile,
+  advanceAmount,
+  setAdvanceAmount,
+  setAdvanceOn,
+  advanceMethod,
+  setAdvanceMethod,
+  advancePaySlipFile,
+  setAdvancePaySlipFile,
+  saving,
+  onSaveDraft,
+  onConfirm,
+  blockedMessage,
+  fromPriceQuote,
+  quotedTotal,
+  onNavigateRequest,
+}) {
+  const line = form.RoomLines?.[0] || {
+    AccommodationUnitId: BOOKING_ALL_UNITS_VALUE,
+    BookingScope: "",
+    RoomTypeId: "",
+    StayPackageId: "",
+    StayPackageMealOptionId: "",
+    Quantity: 1,
+    PhysicalRoomId: "",
+  };
+  const accommodationUnitId = line.AccommodationUnitId ?? BOOKING_ALL_UNITS_VALUE;
+  const bookingScope = line.BookingScope ?? "";
+  const roomTypeId = line.RoomTypeId ?? "";
+  const showRoomType = Number(bookingScope) === STAY_PACKAGE_SCOPE.IndividualRoom;
+  const scopeOptions = bookingScopeOptionsForUnit(accommodationUnitId).map((opt) => ({
+    ...opt,
+    label: Number(opt.value) === STAY_PACKAGE_SCOPE.IndividualRoom ? "Individual room" : opt.label,
+  }));
+  const roomTypeChoices = showRoomType ? roomTypeChoicesForLine(packages, accommodationUnitId) : new Map();
+  const linePackage = packages.find((p) => String(p.id) === String(line.StayPackageId)) || selectedPackage;
+  const inventoryKey = inventoryKeyFromLineFields({
+    AccommodationUnitId: accommodationUnitId,
+    BookingScope: bookingScope,
+    RoomTypeId: roomTypeId,
+  });
+  const packageChoices = packages.filter((p) => !inventoryKey || packageInventoryKey(p) === inventoryKey);
+  const mealOptions = activeMealOptions(linePackage);
+  const mealOptionId = line.StayPackageMealOptionId || form.StayPackageMealOptionId;
+  const selectedOpt = selectedMealOption(linePackage, mealOptionId);
+  const charging = Number(linePackage?.chargingType ?? linePackage?.ChargingType);
+  const nights = windowForPackage?.nights
+    || (form.PackageDate && form.PackageDeparture
+      ? Math.max(0, Math.round((new Date(form.PackageDeparture) - new Date(form.PackageDate)) / 86400000))
+      : 0);
+  const total = quoteTotal ?? form.Total;
+  const advanceNum = Math.max(0, Number(advanceAmount) || 0);
+  const balance = total != null ? Math.max(0, Number(total) - advanceNum) : null;
+
+  const unitLabel = accommodationUnitId
+    ? (unitSelectOptions.get(String(accommodationUnitId)) || linePackage?.accommodationUnitName || "Villa")
+    : (form.PropertyId ? "All units" : "");
+  const roomTypeName = roomTypeId
+    ? (roomTypeChoices.get(String(roomTypeId)) || linePackage?.roomTypeName || "Room")
+    : "";
+  const assignedRoom = (roomsForLine(roomTypeId, 0, accommodationUnitId) || [])
+    .find((r) => String(pick(r, "physicalRoomId", "PhysicalRoomId")) === String(line.PhysicalRoomId));
+  const roomNumber = assignedRoom ? pick(assignedRoom, "roomNumber", "RoomNumber") : "";
+  const roomReady = assignedRoom && pick(assignedRoom, "isAvailable", "IsAvailable") !== false;
+
+  const steps = useMemo(() => {
+    const done = [
+      Boolean(form.PropertyId),
+      Boolean(bookingScope),
+      Boolean(line.StayPackageId) && (!showRoomType || Boolean(roomTypeId)),
+      Boolean(String(form.GuestName || "").trim()),
+      advanceNum > 0,
+    ];
+    return ["Property", "Villa / Unit", "Room & Package", "Guest", "Payment"].map((label, i) => ({
+      n: i + 1,
+      label,
+      done: done[i],
+    }));
+  }, [form.PropertyId, form.GuestName, bookingScope, line.StayPackageId, showRoomType, roomTypeId, advanceNum]);
+
+  const resetLead = (partial) => ({
+    ...partial,
+    StayPackageId: "",
+    StayPackageMealOptionId: "",
+    MealPlanId: "",
+    Total: null,
+  });
+
+  const onProperty = (e) => {
+    setScheduleTouched(true);
+    setForm((f) => ({
+      ...f,
+      PropertyId: e.target.value,
+      RoomLines: [{
+        AccommodationUnitId: BOOKING_ALL_UNITS_VALUE,
+        BookingScope: "",
+        RoomTypeId: "",
+        StayPackageId: "",
+        StayPackageMealOptionId: "",
+        Quantity: 1,
+        PhysicalRoomId: "",
+      }],
+      StayPackageId: "",
+      StayPackageMealOptionId: "",
+      MealPlanId: "",
+      Total: null,
+    }));
+  };
+
+  const onUnit = (e) => {
+    const unitId = e.target.value;
+    setScheduleTouched(true);
+    setForm((f) => resetLead({
+      ...f,
+      RoomLines: [{
+        AccommodationUnitId: unitId,
+        BookingScope: "",
+        RoomTypeId: "",
+        StayPackageId: "",
+        StayPackageMealOptionId: "",
+        Quantity: 1,
+        PhysicalRoomId: "",
+      }],
+    }));
+  };
+
+  const onScope = (e) => {
+    const scope = e.target.value;
+    setScheduleTouched(true);
+    setForm((f) => resetLead({
+      ...f,
+      RoomLines: [{
+        ...line,
+        AccommodationUnitId: accommodationUnitId,
+        BookingScope: scope,
+        RoomTypeId: Number(scope) === STAY_PACKAGE_SCOPE.IndividualRoom ? line.RoomTypeId : "",
+        StayPackageId: "",
+        StayPackageMealOptionId: "",
+        PhysicalRoomId: "",
+      }],
+    }));
+  };
+
+  const onRoomType = (e) => {
+    setScheduleTouched(true);
+    setForm((f) => resetLead({
+      ...f,
+      RoomLines: [{
+        ...line,
+        AccommodationUnitId: accommodationUnitId,
+        BookingScope: bookingScope,
+        RoomTypeId: e.target.value,
+        StayPackageId: "",
+        StayPackageMealOptionId: "",
+        PhysicalRoomId: "",
+      }],
+    }));
+  };
+
+  const onPackage = (e) => {
+    const pkg = packages.find((p) => String(p.id) === String(e.target.value));
+    const auto = (activeMealOptions(pkg).length === 1) ? activeMealOptions(pkg)[0] : null;
+    const fromPkg = lineSelectionFromPackage(pkg);
+    setScheduleTouched(true);
+    setForm((f) => ({
+      ...f,
+      StayPackageId: e.target.value,
+      StayPackageMealOptionId: auto ? String(auto.id) : "",
+      MealPlanId: auto ? String(auto.mealPlanId) : "",
+      Total: null,
+      DurationHours: pkg?.minimumHours || f.DurationHours || 1,
+      RoomLines: [{
+        ...line,
+        ...fromPkg,
+        StayPackageId: e.target.value,
+        StayPackageMealOptionId: auto ? String(auto.id) : "",
+        PhysicalRoomId: "",
+        RoomTypeId: fromPkg.RoomTypeId || (pkg?.roomTypeId ? String(pkg.roomTypeId) : line.RoomTypeId),
+        Quantity: line.Quantity || 1,
+      }],
+    }));
+  };
+
+  const onMeal = (e) => {
+    const optionId = e.target.value;
+    setScheduleTouched(true);
+    setForm((f) => {
+      const next = [...(f.RoomLines.length ? f.RoomLines : [line])];
+      next[0] = { ...line, StayPackageMealOptionId: optionId };
+      return {
+        ...f,
+        RoomLines: next,
+        StayPackageMealOptionId: optionId,
+        MealPlanId: String(selectedMealOption(linePackage, optionId)?.mealPlanId || ""),
+        Total: null,
+      };
+    });
+  };
+
+  const pressKey = (key) => {
+    if (key === "enter") {
+      setAdvanceOn(Number(advanceAmount) > 0);
+      return;
+    }
+    setAdvanceAmount((prev) => {
+      const raw = String(prev || "");
+      const next = `${raw}${key}`.replace(/^0+(?=\d)/, "");
+      return next.slice(0, 12);
+    });
+    setAdvanceOn(true);
+  };
+
+  const arrival = charging === STAY_PACKAGE_CHARGING.Hourly
+    ? String(form.PackageStart || "").slice(0, 10)
+    : form.PackageDate;
+  const setArrival = (value) => {
+    setScheduleTouched(true);
+    if (charging === STAY_PACKAGE_CHARGING.Hourly) {
+      const time = String(form.PackageStart || "T10:00").slice(10) || "T10:00";
+      setForm((f) => ({ ...f, PackageStart: `${value}${time.startsWith("T") ? time : "T10:00"}`, Total: null }));
+      return;
+    }
+    setForm((f) => {
+      const dep = String(f.PackageDeparture || "").slice(0, 10);
+      let nextDep = dep;
+      if (!dep || dep <= value) {
+        nextDep = toDateOnlyInput(addDays(parseIso(value), 1));
+      }
+      return { ...f, PackageDate: value, PackageDeparture: nextDep, Total: null };
+    });
+  };
+
+  const setDeparture = (value) => {
+    setScheduleTouched(true);
+    const arr = String(form.PackageDate || arrival || "").slice(0, 10);
+    const safe = arr && value <= arr ? toDateOnlyInput(addDays(parseIso(arr), 1)) : value;
+    setForm((f) => ({ ...f, PackageDeparture: safe, Total: null }));
+  };
+
+  return (
+    <Box
+      sx={{
+        display: "flex",
+        flexDirection: { xs: "column", lg: "row" },
+        gap: 2,
+        width: "100%",
+      }}
+    >
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1.5 }}>
+            <IconButton
+              aria-label="Back to bookings"
+              onClick={() => onNavigateRequest?.("/hotel-reservation/bookings/")}
+              sx={{
+                bgcolor: "#fff",
+                borderRadius: 2,
+                border: "1px solid #E2E8F0",
+                boxShadow: "0 1px 4px rgba(15,23,42,0.06)",
+                width: 48,
+                height: 48,
+              }}
+            >
+              <ArrowBackIcon />
+            </IconButton>
+            <Typography variant="body2" color="text.secondary" fontWeight={700}>
+              Bookings list
+            </Typography>
+          </Stack>
+          <Typography variant="h4" fontWeight={800} sx={{ color: INK, letterSpacing: -0.4, mb: 2 }}>
+            New Booking
+          </Typography>
+
+          <Stack direction="row" alignItems="flex-start" sx={{ mb: 2.5, px: { xs: 0, md: 1 } }}>
+            {steps.map((step, i) => (
+              <Box key={step.label} sx={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", position: "relative" }}>
+                {i < steps.length - 1 ? (
+                  <Box
+                    sx={{
+                      position: "absolute",
+                      top: 15,
+                      left: "50%",
+                      width: "100%",
+                      height: 3,
+                      borderRadius: 2,
+                      bgcolor: step.done ? BLUE : "#E2E8F0",
+                    }}
+                  />
+                ) : null}
+                <Box
+                  sx={{
+                    width: 32,
+                    height: 32,
+                    borderRadius: "50%",
+                    zIndex: 1,
+                    bgcolor: step.done ? BLUE : "#E5EAF1",
+                    color: step.done ? "#fff" : "#94A3B8",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    fontWeight: 800,
+                    fontSize: 14,
+                  }}
+                >
+                  {step.n}
+                </Box>
+                <Typography
+                  variant="caption"
+                  sx={{ mt: 0.6, fontWeight: 700, color: step.done ? BLUE : "#94A3B8", textAlign: "center", fontSize: 12 }}
+                >
+                  {step.label}
+                </Typography>
+              </Box>
+            ))}
+          </Stack>
+
+          {fromPriceQuote ? (
+            <Typography variant="body2" sx={{ mb: 1.5, color: MUTED }}>
+              Loaded from a price quote{quotedTotal != null ? ` · quoted ${lkr(quotedTotal)}` : ""}. Totals are re-checked in the summary.
+            </Typography>
+          ) : null}
+          {blockedMessage ? (
+            <Typography variant="body2" sx={{ mb: 1.5, color: "#B45309", fontWeight: 700 }}>
+              {blockedMessage}
+            </Typography>
+          ) : null}
+
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: { xs: "1fr", md: "1fr 1fr 1fr" },
+              gap: 1.5,
+              mb: 1.5,
+            }}
+          >
+            <TouchSelect icon={ApartmentOutlinedIcon} label="Property" value={form.PropertyId} onChange={onProperty} placeholder="Select property" disabled={!properties.length}>
+              <MenuItem value="">Select property</MenuItem>
+              {properties.map((p) => (
+                <MenuItem key={p.id} value={String(p.id)}>{p.name}</MenuItem>
+              ))}
+            </TouchSelect>
+            <TouchSelect
+              icon={HolidayVillageOutlinedIcon}
+              label="Villa / Unit"
+              value={accommodationUnitId}
+              onChange={onUnit}
+              disabled={!form.PropertyId}
+              placeholder="Select unit"
+              allowEmpty
+            >
+              <MenuItem value={BOOKING_ALL_UNITS_VALUE}>All units / Entire property</MenuItem>
+              {Array.from(unitSelectOptions, ([id, label]) => (
+                <MenuItem key={id} value={id}>{label}</MenuItem>
+              ))}
+            </TouchSelect>
+            <TouchSelect
+              icon={MeetingRoomOutlinedIcon}
+              label="Stay"
+              value={bookingScope}
+              onChange={onScope}
+              disabled={!form.PropertyId}
+              placeholder="Select stay"
+            >
+              <MenuItem value="">Select stay</MenuItem>
+              {scopeOptions.map((opt) => (
+                <MenuItem key={opt.value} value={String(opt.value)}>{opt.label}</MenuItem>
+              ))}
+            </TouchSelect>
+
+            {showRoomType ? (
+              <TouchSelect icon={KingBedOutlinedIcon} label="Room type" value={roomTypeId} onChange={onRoomType} disabled={!bookingScope} placeholder="Select room type">
+                <MenuItem value="">Select room type</MenuItem>
+                {Array.from(roomTypeChoices, ([id, name]) => (
+                  <MenuItem key={id} value={id}>{name}</MenuItem>
+                ))}
+              </TouchSelect>
+            ) : (
+              <Box sx={{ ...fieldCardSx, opacity: 0.7 }}>
+                <FieldLabel icon={KingBedOutlinedIcon}>Room type</FieldLabel>
+                <Typography fontWeight={800} sx={{ color: bookingScope ? INK : "#94A3B8" }}>
+                  {stayLabel(bookingScope) || "Select stay first"}
+                </Typography>
+              </Box>
+            )}
+
+            <TouchSelect
+              icon={CardGiftcardOutlinedIcon}
+              label="Package"
+              value={line.StayPackageId || ""}
+              onChange={onPackage}
+              disabled={!inventoryKey}
+              placeholder="Select package"
+            >
+              <MenuItem value="">Select package</MenuItem>
+              {packageChoices.map((p) => (
+                <MenuItem key={p.id} value={String(p.id)}>{packageCompactLabel(p)}</MenuItem>
+              ))}
+            </TouchSelect>
+
+            {mealOptions.length > 1 ? (
+              <TouchSelect icon={RestaurantOutlinedIcon} label="Meal option" value={String(mealOptionId || "")} onChange={onMeal} placeholder="Select meal">
+                <MenuItem value="">Select meal option</MenuItem>
+                {mealOptions.map((o) => (
+                  <MenuItem key={o.id} value={String(o.id)}>
+                    {o.mealPlanName} · {money(o.unitPrice)}
+                  </MenuItem>
+                ))}
+              </TouchSelect>
+            ) : (
+              <Box sx={fieldCardSx}>
+                <FieldLabel icon={RestaurantOutlinedIcon}>Meal option</FieldLabel>
+                <Typography fontWeight={800} noWrap sx={{ color: selectedOpt?.mealPlanName ? INK : "#94A3B8" }}>
+                  {selectedOpt?.mealPlanName || (line.StayPackageId ? "Included" : "Select package")}
+                </Typography>
+              </Box>
+            )}
+          </Box>
+
+          <Box
+            sx={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: 1.5,
+              alignItems: "stretch",
+              mb: 1.5,
+              "& > *": { flex: "1 1 200px" },
+            }}
+          >
+            <DateCard
+              icon={CalendarMonthOutlinedIcon}
+              label="Arrival"
+              value={arrival}
+              onChange={(e) => setArrival(e.target.value)}
+            />
+            {charging === STAY_PACKAGE_CHARGING.Hourly ? (
+              <StepperField
+                icon={NightsStayOutlinedIcon}
+                label="Hours"
+                value={form.DurationHours}
+                min={linePackage?.minimumHours || 1}
+                max={72}
+                onChange={(n) => {
+                  setScheduleTouched(true);
+                  setForm((f) => ({ ...f, DurationHours: n }));
+                }}
+              />
+            ) : charging === STAY_PACKAGE_CHARGING.FixedTimeSlot ? (
+              <Box sx={{ ...fieldCardSx, alignSelf: "center", minHeight: 56, px: 2 }}>
+                <Typography fontWeight={800} sx={{ color: BLUE, whiteSpace: "nowrap" }}>
+                  {windowForPackage ? "Fixed slot" : "Select date"}
+                </Typography>
+              </Box>
+            ) : (
+              <>
+                <Box sx={{ display: { xs: "none", md: "flex" }, alignItems: "center", justifyContent: "center", color: MUTED, fontWeight: 700, flex: "0 0 24px !important" }}>—</Box>
+                <DateCard
+                  icon={CalendarMonthOutlinedIcon}
+                  label="Departure"
+                  value={form.PackageDeparture}
+                  onChange={(e) => setDeparture(e.target.value)}
+                />
+                <Box sx={{ ...fieldCardSx, alignItems: "center", justifyContent: "center", minWidth: 110, borderColor: "#BFDBFE", bgcolor: "#F8FBFF" }}>
+                  <NightsStayOutlinedIcon sx={{ color: BLUE, fontSize: 18, mb: 0.25 }} />
+                  <Typography fontWeight={800} sx={{ color: BLUE, whiteSpace: "nowrap" }}>
+                    {nights ? `${nights} night${nights === 1 ? "" : "s"}` : "Nights"}
+                  </Typography>
+                </Box>
+              </>
+            )}
+            <StepperField
+              icon={KingBedOutlinedIcon}
+              label="Quantity"
+              value={line.Quantity || 1}
+              min={1}
+              disabled={!showRoomType}
+              onChange={(n) => {
+                setScheduleTouched(true);
+                setForm((f) => {
+                  const next = [...(f.RoomLines.length ? f.RoomLines : [line])];
+                  next[0] = { ...line, Quantity: n };
+                  return { ...f, RoomLines: next };
+                });
+              }}
+            />
+            <StepperField
+              icon={PeopleAltOutlinedIcon}
+              label="Guests"
+              value={form.Adults}
+              min={1}
+              max={30}
+              onChange={(n) => setForm((f) => ({ ...f, Adults: String(n) }))}
+            />
+          </Box>
+
+          {showRoomType && line.StayPackageId ? (
+            <Box sx={{ mb: 1.5, maxWidth: 420 }}>
+              <TouchSelect
+                icon={MeetingRoomOutlinedIcon}
+                label="Room number"
+                value={line.PhysicalRoomId || ""}
+                onChange={(e) => setForm((f) => {
+                  const next = [...(f.RoomLines.length ? f.RoomLines : [line])];
+                  next[0] = { ...line, PhysicalRoomId: e.target.value };
+                  return { ...f, RoomLines: next };
+                })}
+                placeholder="Assign at check-in"
+              >
+                <MenuItem value="">Assign at check-in</MenuItem>
+                {roomsForLine(roomTypeId, 0, accommodationUnitId).map((r) => {
+                  const pid = String(pick(r, "physicalRoomId", "PhysicalRoomId"));
+                  const avail = pick(r, "isAvailable", "IsAvailable");
+                  const reason = pick(r, "unavailableReason", "UnavailableReason");
+                  return (
+                    <MenuItem key={pid} value={pid} disabled={avail === false}>
+                      {pick(r, "roomNumber", "RoomNumber")}
+                      {avail === false && reason ? ` — ${reason}` : ""}
+                    </MenuItem>
+                  );
+                })}
+              </TouchSelect>
+            </Box>
+          ) : null}
+
+          <Box sx={{ ...fieldCardSx, minHeight: 0, p: 2, mb: 2 }}>
+            <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1.25 }}>
+              <PeopleAltOutlinedIcon sx={{ color: BLUE }} />
+              <Typography fontWeight={800} sx={{ color: INK }}>Guest</Typography>
+            </Stack>
+            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1.1fr 0.9fr 1.2fr" }, gap: 1.5 }}>
+              <Box>
+                <Typography variant="caption" fontWeight={700} sx={{ color: MUTED }}>Name *</Typography>
+                <Autocomplete
+                  freeSolo
+                  options={guestOptions}
+                  getOptionLabel={(o) => (typeof o === "string" ? o : o.guestName || o.GuestName || "")}
+                  inputValue={form.GuestName}
+                  onInputChange={(_, v, reason) => {
+                    setForm((f) => ({
+                      ...f,
+                      GuestName: v,
+                      GuestProfileId: reason === "input" ? null : f.GuestProfileId,
+                    }));
+                    if (reason === "input") setCreateGuestProfile(true);
+                    searchGuests(v);
+                  }}
+                  onChange={(_, v) => {
+                    if (v && typeof v === "object") {
+                      const pid = v.guestProfileId ?? v.GuestProfileId ?? null;
+                      setForm((f) => ({
+                        ...f,
+                        GuestName: v.guestName || v.GuestName || "",
+                        GuestPhone: v.guestPhone || v.GuestPhone || "",
+                        GuestEmail: v.guestEmail || v.GuestEmail || "",
+                        GuestProfileId: pid,
+                      }));
+                      setCreateGuestProfile(!pid);
+                    }
+                  }}
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      variant="standard"
+                      placeholder="Guest name"
+                      InputProps={{ ...params.InputProps, disableUnderline: true }}
+                      sx={{ "& input": { fontWeight: 800, fontSize: 16, py: 0.75 } }}
+                    />
+                  )}
+                />
+              </Box>
+              <Box>
+                <Typography variant="caption" fontWeight={700} sx={{ color: MUTED }}>Phone *</Typography>
+                <TextField
+                  fullWidth
+                  variant="standard"
+                  placeholder="077 123 4567"
+                  value={form.GuestPhone}
+                  onChange={(e) => setForm((f) => ({ ...f, GuestPhone: e.target.value }))}
+                  InputProps={{ disableUnderline: true }}
+                  sx={{ "& input": { fontWeight: 800, fontSize: 16, py: 0.75 } }}
+                />
+              </Box>
+              <Box>
+                <Typography variant="caption" fontWeight={700} sx={{ color: MUTED }}>Email *</Typography>
+                <TextField
+                  fullWidth
+                  variant="standard"
+                  placeholder="name@email.com"
+                  value={form.GuestEmail}
+                  onChange={(e) => setForm((f) => ({ ...f, GuestEmail: e.target.value }))}
+                  InputProps={{ disableUnderline: true }}
+                  sx={{ "& input": { fontWeight: 800, fontSize: 16, py: 0.75 } }}
+                />
+              </Box>
+            </Box>
+          </Box>
+
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25}>
+            <Button
+              startIcon={<ArrowBackIcon />}
+              onClick={() => onNavigateRequest?.("/hotel-reservation/bookings/")}
+              sx={{
+                minHeight: 52,
+                px: 2.5,
+                borderRadius: 2.5,
+                color: INK,
+                bgcolor: "#fff",
+                border: "1px solid #E2E8F0",
+                fontWeight: 800,
+                textTransform: "none",
+              }}
+            >
+              Back
+            </Button>
+            <Button
+              variant="outlined"
+              startIcon={<SaveOutlinedIcon />}
+              disabled={saving}
+              onClick={onSaveDraft}
+              sx={{
+                minHeight: 52,
+                px: 2.5,
+                borderRadius: 2.5,
+                fontWeight: 800,
+                textTransform: "none",
+                borderColor: "#BFDBFE",
+                color: BLUE,
+              }}
+            >
+              Save Draft
+            </Button>
+            <Button
+              variant="contained"
+              startIcon={<CheckCircleOutlineIcon />}
+              disabled={saving}
+              onClick={onConfirm}
+              sx={{
+                minHeight: 52,
+                px: 3,
+                borderRadius: 2.5,
+                fontWeight: 800,
+                textTransform: "none",
+                bgcolor: BLUE,
+                boxShadow: "none",
+                "&:hover": { bgcolor: "#1D4ED8", boxShadow: "none" },
+              }}
+            >
+              {saving ? "Saving…" : "Confirm Booking"}
+            </Button>
+          </Stack>
+        </Box>
+
+        <Box
+          sx={{
+            width: { xs: "100%", lg: 360 },
+            flexShrink: 0,
+            bgcolor: "#fff",
+            borderRadius: 3.5,
+            border: "1px solid #E6EBF2",
+            boxShadow: "0 10px 30px rgba(15,23,42,0.06)",
+            p: 2,
+            alignSelf: "flex-start",
+            position: { lg: "sticky" },
+            top: { lg: 16 },
+          }}
+        >
+          <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1.5 }}>
+            <Stack direction="row" spacing={1} alignItems="center">
+              <CalendarMonthOutlinedIcon sx={{ color: BLUE }} />
+              <Typography fontWeight={800}>Booking Summary</Typography>
+            </Stack>
+            <Box
+              sx={{
+                px: 1,
+                py: 0.35,
+                borderRadius: 2,
+                bgcolor: roomReady ? "#DCFCE7" : "#F1F5F9",
+                color: roomReady ? "#15803D" : MUTED,
+                fontSize: 12,
+                fontWeight: 800,
+              }}
+            >
+              {roomReady ? "Ready room" : "New"}
+            </Box>
+          </Stack>
+
+          <Typography fontWeight={800} sx={{ fontSize: 16 }}>
+            {[unitLabel, roomNumber ? `Room ${roomNumber}` : null].filter(Boolean).join(" • ") || "Select a stay"}
+          </Typography>
+          <Typography variant="body2" sx={{ color: MUTED, mb: 1 }}>
+            {roomTypeName || (linePackage ? packageCompactLabel(linePackage) : "") || "Room & package"}
+          </Typography>
+
+          <SummaryRow icon={CardGiftcardOutlinedIcon} label="Package" value={linePackage ? packageCompactLabel(linePackage) : ""} />
+          <SummaryRow icon={RestaurantOutlinedIcon} label="Meal option" value={selectedOpt?.mealPlanName || mealSelections?.[0]?.name} />
+          <SummaryRow
+            icon={CalendarMonthOutlinedIcon}
+            label="Stay"
+            value={arrival && (charging === STAY_PACKAGE_CHARGING.Nightly || !charging)
+              ? `${prettyDate(arrival)} – ${prettyDate(form.PackageDeparture)}`
+              : prettyDate(arrival)}
+          />
+          <SummaryRow
+            icon={NightsStayOutlinedIcon}
+            label={charging === STAY_PACKAGE_CHARGING.Hourly ? "Hours" : "Nights"}
+            value={charging === STAY_PACKAGE_CHARGING.Hourly
+              ? `${form.DurationHours || 0} hour${Number(form.DurationHours) === 1 ? "" : "s"}`
+              : (nights ? `${nights} night${nights === 1 ? "" : "s"}` : "")}
+          />
+          <SummaryRow
+            icon={PeopleAltOutlinedIcon}
+            label="Guests"
+            value={form.Adults ? `${form.Adults} adult${Number(form.Adults) === 1 ? "" : "s"}` : ""}
+          />
+
+          <Box sx={{ mt: 1.25, p: 1.25, borderRadius: 2, bgcolor: "#E8F1FF" }}>
+            <Stack direction="row" justifyContent="space-between" alignItems="center">
+              <Typography fontWeight={800} color={BLUE}>Total</Typography>
+              <Typography fontWeight={800} sx={{ fontSize: 20 }}>{lkr(total)}</Typography>
+            </Stack>
+          </Box>
+          <Stack direction="row" justifyContent="space-between" sx={{ px: 0.5, py: 1 }}>
+            <Typography variant="body2" sx={{ color: MUTED }}>Advance (Deposit)</Typography>
+            <Typography variant="body2" fontWeight={700}>{lkr(advanceNum || 0)}</Typography>
+          </Stack>
+          <Box sx={{ mb: 1.5, p: 1.25, borderRadius: 2, bgcolor: "#DCFCE7" }}>
+            <Stack direction="row" justifyContent="space-between" alignItems="center">
+              <Typography fontWeight={800} sx={{ color: "#15803D" }}>Balance</Typography>
+              <Typography fontWeight={800} sx={{ color: "#15803D", fontSize: 18 }}>
+                {balance != null ? lkr(balance) : "—"}
+              </Typography>
+            </Stack>
+          </Box>
+
+          <Typography variant="caption" fontWeight={700} sx={{ color: MUTED }}>Advance Amount</Typography>
+          <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ border: "1px solid #E2E8F0", borderRadius: 2, px: 1.5, py: 1, mb: 1.25 }}>
+            <Typography fontWeight={800}>{advanceNum ? lkr(advanceNum) : "LKR 0"}</Typography>
+            <IconButton
+              size="small"
+              aria-label="Clear advance"
+              onClick={() => {
+                setAdvanceAmount("");
+                setAdvanceOn(false);
+              }}
+            >
+              <CloseIcon fontSize="small" />
+            </IconButton>
+          </Stack>
+
+          <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 1 }}>
+            {KEYS.map((key) => (
+              <Button
+                key={key}
+                onClick={() => pressKey(key)}
+                sx={{
+                  minHeight: 58,
+                  borderRadius: 2.25,
+                  fontSize: key === "enter" ? 16 : 22,
+                  fontWeight: 800,
+                  textTransform: "none",
+                  color: key === "enter" ? "#fff" : INK,
+                  bgcolor: key === "enter" ? BLUE : "#fff",
+                  border: "1px solid #E6EBF2",
+                  boxShadow: "0 1px 2px rgba(15,23,42,0.06)",
+                  "&:hover": { bgcolor: key === "enter" ? "#1D4ED8" : "#F8FAFC" },
+                }}
+              >
+                {key === "enter" ? "Enter" : key}
+              </Button>
+            ))}
+          </Box>
+
+          <Stack direction="row" flexWrap="wrap" gap={0.75} sx={{ mt: 1.25 }}>
+            {Object.entries(PAYMENT_METHOD_LABEL).map(([value, label]) => {
+              const selected = Number(advanceMethod) === Number(value);
+              return (
+                <Button
+                  key={value}
+                  size="small"
+                  onClick={() => {
+                    setAdvanceMethod(Number(value));
+                    if (Number(value) !== PAYMENT_METHOD.BankTransfer) setAdvancePaySlipFile(null);
+                  }}
+                  sx={{
+                    minHeight: 36,
+                    borderRadius: 2,
+                    textTransform: "none",
+                    fontWeight: 800,
+                    fontSize: 12,
+                    color: selected ? "#fff" : MUTED,
+                    bgcolor: selected ? NAVY : "#F8FAFC",
+                    border: "1px solid #E2E8F0",
+                  }}
+                >
+                  {label}
+                </Button>
+              );
+            })}
+          </Stack>
+          {Number(advanceMethod) === PAYMENT_METHOD.BankTransfer ? (
+            <Box sx={{ mt: 1.25 }}>
+              <PaySlipUploadField
+                file={advancePaySlipFile}
+                fileName={advancePaySlipFile?.name}
+                required
+                disabled={saving}
+                onChange={setAdvancePaySlipFile}
+              />
+            </Box>
+          ) : null}
+        </Box>
+    </Box>
+  );
+}
+
 export default function HotelReservationBookingEdit() {
   const router = useRouter();
   const id = router.query.id ? Number(router.query.id) : 0;
@@ -620,6 +1650,8 @@ export default function HotelReservationBookingEdit() {
     LoadedCheckOut: "",
   });
   const [scheduleTouched, setScheduleTouched] = useState(false);
+  const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
+  const [pendingLeaveHref, setPendingLeaveHref] = useState("");
 
   const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const isRoomStay = Number(form.BookingKind) === BOOKING_KIND.RoomStay;
@@ -1081,7 +2113,8 @@ export default function HotelReservationBookingEdit() {
       .then((d) => setGuestOptions(d.result || d.Result || []));
   };
 
-  const persist = async (confirmReprice, status) => {
+  const persist = async (confirmReprice, status, options = {}) => {
+    const { redirectTo } = options;
     setSaving(true);
     try {
       const payload = buildPayload(confirmReprice, false, status);
@@ -1110,18 +2143,23 @@ export default function HotelReservationBookingEdit() {
         const saved = raw?.booking || raw?.Booking || raw;
         (raw?.warnings || raw?.Warnings || []).forEach((w) => toast.warning(w));
         toast.success(d.message || "Saved");
+        if (redirectTo) {
+          router.push(redirectTo);
+          return true;
+        }
         const savedId = saved?.id || saved?.Id || id;
         if (savedId) router.push(`/hotel-reservation/bookings/view/?id=${savedId}`);
         else router.push("/hotel-reservation/bookings/");
-        return;
+        return true;
       }
       const preview = d.result || d.Result;
       if (preview?.requiresRepriceConfirmation || preview?.RequiresRepriceConfirmation) {
         setRepricePreview(preview);
         setRepriceOpen(true);
-        return;
+        return false;
       }
       toast.error(d.message || "Save failed");
+      return false;
     } finally {
       setSaving(false);
     }
@@ -1175,6 +2213,43 @@ export default function HotelReservationBookingEdit() {
     if (!validate()) return;
     persist(false, status);
   };
+
+  const newBookingDirty = useMemo(
+    () => !id
+      && Boolean(
+        scheduleTouched
+        || form.PropertyId
+        || String(form.GuestName || "").trim()
+        || String(form.GuestPhone || "").trim()
+        || form.RoomLines?.[0]?.StayPackageId
+        || Number(advanceAmount) > 0,
+      ),
+    [id, scheduleTouched, form.PropertyId, form.GuestName, form.GuestPhone, form.RoomLines, advanceAmount],
+  );
+
+  const requestHotelNav = useCallback(
+    (href) => {
+      if (!href) return;
+      if (!newBookingDirty) {
+        router.push(href);
+        return;
+      }
+      setPendingLeaveHref(href);
+      setLeaveDialogOpen(true);
+    },
+    [newBookingDirty, router],
+  );
+
+  const { registerNavGuard, unregisterNavGuard } = useHotelOperationsNav();
+
+  useEffect(() => {
+    if (id) {
+      unregisterNavGuard();
+      return undefined;
+    }
+    registerNavGuard({ onNavigateRequest: requestHotelNav, saving });
+    return () => unregisterNavGuard();
+  }, [id, saving, requestHotelNav, registerNavGuard, unregisterNavGuard]);
 
   if (permissionsLoading) {
     return (
@@ -1244,16 +2319,27 @@ export default function HotelReservationBookingEdit() {
 
   const formActions = (
     <Stack direction="row" flexWrap="wrap" gap={1} justifyContent="flex-end" useFlexGap>
-      <Button component={Link} href={id ? `/hotel-reservation/bookings/view/?id=${id}` : "/hotel-reservation/bookings/"} variant="outlined" color="inherit" disabled={saving}>
+      <Button
+        component={Link}
+        href={id ? `/hotel-reservation/bookings/view/?id=${id}` : "/hotel-reservation/bookings/"}
+        variant="outlined"
+        disabled={saving}
+        sx={posOutlinedButtonSx}
+      >
         {id ? "Back to reservation" : "Back"}
       </Button>
       {!closed && !id ? (
-        <Button variant="outlined" onClick={() => save(BOOKING_STATUS.Draft)} disabled={saving}>
+        <Button variant="outlined" onClick={() => save(BOOKING_STATUS.Draft)} disabled={saving} sx={posOutlinedButtonSx}>
           Save draft
         </Button>
       ) : null}
       {!closed ? (
-        <Button variant="contained" onClick={() => save(id ? form.Status : BOOKING_STATUS.Confirmed)} disabled={saving}>
+        <Button
+          variant="contained"
+          onClick={() => save(id ? form.Status : BOOKING_STATUS.Confirmed)}
+          disabled={saving}
+          sx={posPrimaryButtonSx}
+        >
           {saving ? "Saving…" : id ? "Save changes" : "Confirm booking"}
         </Button>
       ) : null}
@@ -1263,17 +2349,53 @@ export default function HotelReservationBookingEdit() {
   const pageHeading = id
     ? (form.BookingNo || "Edit booking")
     : (form.GuestName?.trim() || "New booking");
+  const fullscreenCreate = !id;
 
-  return (
+  const closeLeaveDialog = () => {
+    setLeaveDialogOpen(false);
+    setPendingLeaveHref("");
+  };
+
+  const leaveWithoutSaving = () => {
+    const href = pendingLeaveHref;
+    closeLeaveDialog();
+    if (href) router.push(href);
+  };
+
+  const saveDraftAndLeave = async () => {
+    if (!validate()) return;
+    const href = pendingLeaveHref;
+    const ok = await persist(false, BOOKING_STATUS.Draft, { redirectTo: href });
+    if (ok) closeLeaveDialog();
+  };
+
+  const pageBody = (
     <>
-      <ToastContainer />
-      <div className={styles.pageTitle}>
-        <h1>{pageHeading}</h1>
-        <ul>
-          <li><Link href="/hotel-reservation/bookings/">Bookings</Link></li>
-          <li>{id ? form.BookingNo || "Edit" : "Create"}</li>
-        </ul>
-      </div>
+      <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1.5 }}>
+        <IconButton
+          component={Link}
+          href={id ? `/hotel-reservation/bookings/view/?id=${id}` : "/hotel-reservation/bookings/"}
+          aria-label={id ? "Back to reservation" : "Back to bookings"}
+          sx={{
+            bgcolor: "#fff",
+            borderRadius: 2,
+            border: "1px solid #E2E8F0",
+            boxShadow: "0 1px 4px rgba(15,23,42,0.06)",
+            width: 48,
+            height: 48,
+          }}
+        >
+          <ArrowBackIcon />
+        </IconButton>
+        <Typography variant="body2" sx={{ color: POS_MUTED, fontWeight: 700 }}>
+          {id ? "Reservation" : "Bookings list"}
+        </Typography>
+      </Stack>
+
+      <HotelOperationsPageHeader
+        title={pageHeading}
+        subtitle={id ? (form.BookingNo || "Edit booking") : "Update stay and guest details"}
+      />
 
       {fromPriceQuote && !id ? (
         <Alert severity="info" sx={{ mb: 2 }}>
@@ -1295,7 +2417,7 @@ export default function HotelReservationBookingEdit() {
 
       <Grid container spacing={{ xs: 2, lg: 3 }} alignItems="flex-start">
         <Grid item xs={12} lg={8} sx={{ order: { xs: 2, lg: 1 }, minWidth: 0 }}>
-          <Paper sx={{ ...panelSx, height: "100%" }}>
+          <Paper sx={{ ...panelSx, ...posPanelSx, height: "100%" }}>
             {id && !isPackage ? (
               <Alert severity="info" sx={{ mb: 2 }}>
                 This booking keeps its original nightly or whole-property price. New stays are created from a stay package.
@@ -2129,7 +3251,7 @@ export default function HotelReservationBookingEdit() {
           <Box
             sx={{
               position: { xs: "static", lg: "sticky" },
-              top: { lg: 88 },
+              top: { lg: 16 },
               maxHeight: { lg: "calc(100vh - 96px)" },
               overflowY: { lg: "auto" },
               display: "flex",
@@ -2138,30 +3260,85 @@ export default function HotelReservationBookingEdit() {
             }}
           >
             {summaryPanel}
-            <Paper sx={{ ...panelSx, display: { xs: "none", lg: "block" } }}>{formActions}</Paper>
+            <Paper sx={{ ...panelSx, ...posPanelSx, display: { xs: "none", lg: "block" } }}>{formActions}</Paper>
           </Box>
         </Grid>
       </Grid>
 
-      <Dialog open={repriceOpen} onClose={() => setRepriceOpen(false)}>
-        <DialogTitle>Price change</DialogTitle>
-        <DialogContent>
-          <Typography variant="body2" sx={{ mb: 1 }}>Stay or rate details changed the quoted total.</Typography>
-          {repricePreview ? (
-            <Typography>
-              Was <strong>{money(repricePreview.currentTotal ?? repricePreview.CurrentTotal)}</strong>
-              {" → "}
-              <strong>{money(repricePreview.proposedTotal ?? repricePreview.ProposedTotal)}</strong>
-            </Typography>
-          ) : null}
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setRepriceOpen(false)}>Cancel</Button>
-          <Button variant="contained" onClick={() => { setRepriceOpen(false); persist(true, id ? form.Status : BOOKING_STATUS.Confirmed); }}>
-            Save with new price
-          </Button>
-        </DialogActions>
-      </Dialog>
+    </>
+  );
+
+  const blockedMessage = isPackage && selectedPackage && !wholePackage && (availability?.wholePropertyBlocked || availability?.WholePropertyBlocked)
+    ? `Whole-property booking ${availability.blockingBookingNo || availability.BlockingBookingNo || ""} blocks this time.`
+    : "";
+
+  const repriceDialog = (
+    <Dialog open={repriceOpen} onClose={() => setRepriceOpen(false)}>
+      <DialogTitle>Price change</DialogTitle>
+      <DialogContent>
+        <Typography variant="body2" sx={{ mb: 1 }}>Stay or rate details changed the quoted total.</Typography>
+        {repricePreview ? (
+          <Typography>
+            Was <strong>{money(repricePreview.currentTotal ?? repricePreview.CurrentTotal)}</strong>
+            {" → "}
+            <strong>{money(repricePreview.proposedTotal ?? repricePreview.ProposedTotal)}</strong>
+          </Typography>
+        ) : null}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={() => setRepriceOpen(false)}>Cancel</Button>
+        <Button variant="contained" onClick={() => { setRepriceOpen(false); persist(true, id ? form.Status : BOOKING_STATUS.Confirmed); }}>
+          Save with new price
+        </Button>
+      </DialogActions>
+    </Dialog>
+  );
+
+  return (
+    <>
+      <ToastContainer />
+      {fullscreenCreate ? (
+        <NewBookingTouchScreen
+          form={form}
+          setForm={setForm}
+          setScheduleTouched={setScheduleTouched}
+          properties={properties}
+          packages={packages}
+          unitSelectOptions={unitSelectOptions}
+          selectedPackage={selectedPackage}
+          windowForPackage={windowForPackage}
+          mealSelections={mealSelections}
+          roomsForLine={roomsForLine}
+          quoteTotal={quoteTotal}
+          guestOptions={guestOptions}
+          searchGuests={searchGuests}
+          setCreateGuestProfile={setCreateGuestProfile}
+          advanceAmount={advanceAmount}
+          setAdvanceAmount={setAdvanceAmount}
+          setAdvanceOn={setAdvanceOn}
+          advanceMethod={advanceMethod}
+          setAdvanceMethod={setAdvanceMethod}
+          advancePaySlipFile={advancePaySlipFile}
+          setAdvancePaySlipFile={setAdvancePaySlipFile}
+          saving={saving}
+          onSaveDraft={() => save(BOOKING_STATUS.Draft)}
+          onConfirm={() => save(BOOKING_STATUS.Confirmed)}
+          blockedMessage={blockedMessage}
+          fromPriceQuote={fromPriceQuote}
+          quotedTotal={quotedTotal}
+          onNavigateRequest={requestHotelNav}
+        />
+      ) : (
+        pageBody
+      )}
+      <HotelBookingLeaveDialog
+        open={leaveDialogOpen && fullscreenCreate}
+        saving={saving}
+        onStay={closeLeaveDialog}
+        onLeave={leaveWithoutSaving}
+        onSaveDraft={saveDraftAndLeave}
+      />
+      {repriceDialog}
     </>
   );
 }

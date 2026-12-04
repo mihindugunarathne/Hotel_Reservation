@@ -44,6 +44,9 @@ import IsPermissionEnabled from "@/components/utils/IsPermissionEnabled";
 import AccessDenied from "@/components/UIElements/Permission/AccessDenied";
 import useApi from "@/components/utils/useApi";
 import ReservationPackagesEditor from "@/pages/photography/shared/ReservationPackagesEditor";
+import QuotationItemsEditor, {
+  emptyQuotationItem,
+} from "@/pages/photography/quotations/QuotationItemsEditor";
 import {
   emptyPackageLine,
   normalizePackageLine,
@@ -126,6 +129,7 @@ export default function CreateQuotation() {
     remark: "",
   });
   const [lines, setLines] = useState([]);
+  const [quotationItems, setQuotationItems] = useState([]);
   const [addOns, setAddOns] = useState([]);
   const [packageRemoveIndex, setPackageRemoveIndex] = useState(null);
   const [quotationStatus, setQuotationStatus] = useState("");
@@ -135,6 +139,7 @@ export default function CreateQuotation() {
   const [previewData, setPreviewData] = useState(null);
   const [loadingPreview, setLoadingPreview] = useState(false);
   const [invalidPackagePriceIndexes, setInvalidPackagePriceIndexes] = useState([]);
+  const [invalidItemIndexes, setInvalidItemIndexes] = useState([]);
   const [invalidAddOnPriceIndexes, setInvalidAddOnPriceIndexes] = useState([]);
 
   const setField = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
@@ -390,7 +395,23 @@ export default function CreateQuotation() {
           fixedMessage: q.fixedMessage || DEFAULT_FIXED_MESSAGE,
           remark: q.remark || "",
         });
-        setLines((q.lines || []).map(normalizePackageLine));
+        setLines((q.lines || q.Lines || []).map(normalizePackageLine));
+        setQuotationItems(
+          (q.quotationItems || q.QuotationItems || []).map((item) => ({
+            id: item.id ?? item.Id ?? null,
+            itemId: item.itemId ?? item.ItemId ?? null,
+            itemName: item.itemName || item.ItemName || "",
+            unitPrice: item.unitPrice ?? item.UnitPrice ?? "",
+            qty: item.qty ?? item.Qty ?? 1,
+            confirmationStatus: Number(
+              item.confirmationStatus ?? item.ConfirmationStatus ?? 1
+            ),
+            confirmationStatusName:
+              item.confirmationStatusName ||
+              item.ConfirmationStatusName ||
+              "Pending",
+          }))
+        );
         setAddOns(
           (q.addOns || []).map((a) => ({
             addOnId: a.addOnId,
@@ -404,6 +425,8 @@ export default function CreateQuotation() {
   }, [editId, approve1]);
 
   const addLine = () => setLines((prev) => [emptyPackageLine(), ...prev]);
+  const addQuotationItem = () =>
+    setQuotationItems((prev) => [...prev, emptyQuotationItem()]);
   const requestRemovePackageLine = (idx) => setPackageRemoveIndex(idx);
   const cancelRemovePackageLine = () => setPackageRemoveIndex(null);
   const confirmRemovePackageLine = async () => {
@@ -507,6 +530,49 @@ export default function CreateQuotation() {
     }
   };
 
+  const confirmQuotationItem = async (itemId) => {
+    const id = savedId || editId;
+    if (!id || !itemId) return;
+    const token = localStorage.getItem("token");
+    try {
+      const res = await fetch(
+        `${BASE_URL}/PhotographyQuotation/ConfirmQuotationItem?quotationId=${id}&itemId=${itemId}`,
+        { method: "POST", headers: { Authorization: `Bearer ${token}` } }
+      );
+      const data = await res.json();
+      const sc = data?.statusCode ?? data?.StatusCode;
+      if (sc === 200 || sc === "SUCCESS") {
+        toast.success(data?.message || "Item confirmed");
+        const q = data?.result || data?.Result;
+        if (q) {
+          setQuotationStatus(q.statusName ?? q.StatusName ?? q.status ?? "");
+          setQuotationItems(
+            (q.quotationItems || q.QuotationItems || []).map((item) => ({
+              id: item.id ?? item.Id ?? null,
+              itemId: item.itemId ?? item.ItemId ?? null,
+              itemName: item.itemName || item.ItemName || "",
+              unitPrice: item.unitPrice ?? item.UnitPrice ?? "",
+              qty: item.qty ?? item.Qty ?? 1,
+              confirmationStatus: Number(
+                item.confirmationStatus ?? item.ConfirmationStatus ?? 1
+              ),
+              confirmationStatusName:
+                item.confirmationStatusName ||
+                item.ConfirmationStatusName ||
+                "Pending",
+            }))
+          );
+        } else {
+          await reloadQuotationPackages();
+        }
+      } else {
+        toast.error(data?.message || data?.Message || "Failed to confirm item");
+      }
+    } catch (e) {
+      toast.error(e.message || "Failed to confirm item");
+    }
+  };
+
   const rejectQuotationPackage = async (packageId) => {
     const id = savedId || editId;
     if (!id || !packageId) return;
@@ -556,9 +622,13 @@ export default function CreateQuotation() {
 
   const subTotal = useMemo(() => {
     const lineTotal = lines.reduce((sum, l) => sum + (Number(l.unitPrice) || 0) * (Number(l.qty) || 0), 0);
+    const itemTotal = quotationItems.reduce(
+      (sum, item) => sum + (Number(item.unitPrice) || 0) * (Number(item.qty) || 0),
+      0
+    );
     const addOnTotal = addOns.reduce((sum, a) => sum + (Number(a.price) || 0) * (Number(a.qty) || 0), 0);
-    return lineTotal + addOnTotal;
-  }, [lines, addOns]);
+    return lineTotal + itemTotal + addOnTotal;
+  }, [lines, quotationItems, addOns]);
 
   const netTotal = useMemo(() => {
     return subTotal - (Number(form.discountAmount) || 0) + (Number(form.transportationCost) || 0);
@@ -596,6 +666,16 @@ export default function CreateQuotation() {
           IsIncluded: item.isIncluded,
         })),
       })),
+    QuotationItems: quotationItems
+      .filter((item) => String(item.itemName || "").trim())
+      .map((item, idx) => ({
+        Id: item.id || null,
+        ItemId: item.itemId || null,
+        ItemName: String(item.itemName).trim(),
+        UnitPrice: Math.max(0, Number(item.unitPrice) || 0),
+        Qty: Math.max(1, Number(item.qty) || 1),
+        DisplayOrder: idx + 1,
+      })),
     AddOns: addOns
       .filter((a) => a.addOnId)
       .map((a) => ({
@@ -608,6 +688,7 @@ export default function CreateQuotation() {
 
   const validate = () => {
     setInvalidPackagePriceIndexes([]);
+    setInvalidItemIndexes([]);
     setInvalidAddOnPriceIndexes([]);
 
     if (!form.customerName.trim()) {
@@ -618,8 +699,11 @@ export default function CreateQuotation() {
       toast.error("Event date is required");
       return false;
     }
-    if (lines.filter((l) => l.packageId).length === 0) {
-      toast.error("Add at least one package");
+
+    const packageCount = lines.filter((l) => l.packageId).length;
+    const itemCount = quotationItems.filter((item) => String(item.itemName || "").trim()).length;
+    if (packageCount === 0 && itemCount === 0) {
+      toast.error("Add at least one package or item");
       return false;
     }
 
@@ -633,6 +717,17 @@ export default function CreateQuotation() {
       }
     });
 
+    const badItems = [];
+    quotationItems.forEach((item, idx) => {
+      const name = String(item.itemName || "").trim();
+      if (!name && !item.unitPrice && Number(item.qty) === 1) return;
+      const qty = Number(item.qty);
+      const price = Number(item.unitPrice);
+      if (!name || !(qty >= 1) || Number.isNaN(price) || price < 0) {
+        badItems.push(idx);
+      }
+    });
+
     const badAddOns = [];
     addOns.forEach((a, idx) => {
       if (!a.addOnId) return;
@@ -643,15 +738,18 @@ export default function CreateQuotation() {
       }
     });
 
-    if (badPackages.length || badAddOns.length) {
+    if (badPackages.length || badItems.length || badAddOns.length) {
       setInvalidPackagePriceIndexes(badPackages);
+      setInvalidItemIndexes(badItems);
       setInvalidAddOnPriceIndexes(badAddOns);
       toast.error(
-        badAddOns.length && !badPackages.length
-          ? "Add-on price is required and cannot be 0 when quantity is greater than 0"
-          : badPackages.length && !badAddOns.length
-            ? "Package unit price is required and cannot be 0 when quantity is greater than 0"
-            : "Price is required and cannot be 0 when quantity is greater than 0"
+        badItems.length
+          ? "Each item needs a name, quantity of at least 1, and unit price of 0 or more"
+          : badAddOns.length && !badPackages.length
+            ? "Add-on price is required and cannot be 0 when quantity is greater than 0"
+            : badPackages.length && !badAddOns.length
+              ? "Package unit price is required and cannot be 0 when quantity is greater than 0"
+              : "Price is required and cannot be 0 when quantity is greater than 0"
       );
       return false;
     }
@@ -1152,6 +1250,23 @@ export default function CreateQuotation() {
                   setInvalidPackagePriceIndexes((prev) => prev.filter((i) => i !== idx));
                 }
               }}
+            />
+
+            <Divider sx={{ my: 2 }} />
+
+            <QuotationItemsEditor
+              items={quotationItems}
+              setItems={setQuotationItems}
+              disabled={isFinalQuotationStatus(quotationStatus)}
+              onAdd={addQuotationItem}
+              invalidIndexes={invalidItemIndexes}
+              onValidityChange={(idx, isValid) => {
+                if (isValid) {
+                  setInvalidItemIndexes((prev) => prev.filter((i) => i !== idx));
+                }
+              }}
+              canConfirmItem={!!approve1 && !!(savedId || editId)}
+              onConfirmItem={confirmQuotationItem}
             />
 
             <Divider sx={{ my: 2 }} />

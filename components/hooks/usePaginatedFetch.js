@@ -196,16 +196,22 @@ const usePaginatedFetch = (
         if (Array.isArray(json.result)) {
           setData(json.result);
           setTotalCount(json.result.length);
-        } else if (json.result.result && json.result.result.items) {
-          // Handle nested result structure: json.result.result.items
-          const items = json.result.result.items || [];
+        } else if (json.result.result && (json.result.result.items || json.result.result.Items)) {
+          const items = json.result.result.items || json.result.result.Items || [];
           setData(items);
-          setTotalCount(json.result.result.totalCount || items.length || 0);
+          setTotalCount(
+            json.result.result.totalCount
+            ?? json.result.result.TotalCount
+            ?? items.length
+            ?? 0,
+          );
           console.log(`Loaded ${items.length} items from API (nested result)`);
-        } else if (json.result.items) {
-          const items = json.result.items || [];
+        } else if (json.result.items || json.result.Items) {
+          const items = json.result.items || json.result.Items || [];
           setData(items);
-          setTotalCount(json.result.totalCount || items.length || 0);
+          setTotalCount(
+            json.result.totalCount ?? json.result.TotalCount ?? items.length ?? 0,
+          );
           console.log(`Loaded ${items.length} items from API`);
         } else {
           console.warn("Unexpected result structure:", json.result);
@@ -216,10 +222,10 @@ const usePaginatedFetch = (
         setData(json);
         setTotalCount(json.length);
         console.log(`Loaded ${json.length} tickets from API (direct array)`);
-      } else if (json.items) {
-        const items = json.items || [];
+      } else if (json.items || json.Items) {
+        const items = json.items || json.Items || [];
         setData(items);
-        setTotalCount(json.totalCount || items.length || 0);
+        setTotalCount(json.totalCount ?? json.TotalCount ?? items.length ?? 0);
         console.log(`Loaded ${items.length} tickets from API (items property)`);
       } else {
         console.warn("Unexpected JSON structure:", Object.keys(json));

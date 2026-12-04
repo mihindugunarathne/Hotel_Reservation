@@ -1,22 +1,21 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/router";
-import styles from "@/styles/PageTitle.module.css";
-import Link from "next/link";
-import Grid from "@mui/material/Grid";
 import {
   Box,
   Button,
   Chip,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   FormControl,
   InputLabel,
+  InputAdornment,
   MenuItem,
   Pagination,
-  Paper,
   Select,
+  Stack,
   Table,
   TableBody,
   TableCell,
@@ -27,18 +26,28 @@ import {
   Typography,
 } from "@mui/material";
 import RefreshIcon from "@mui/icons-material/Refresh";
+import SearchIcon from "@mui/icons-material/Search";
 import { ToastContainer, toast } from "react-toastify";
-import { Search, StyledInputBase } from "@/styles/main/search-styles";
 import usePaginatedFetch from "@/components/hooks/usePaginatedFetch";
 import IsPermissionEnabled from "@/components/utils/IsPermissionEnabled";
 import AccessDenied from "@/components/UIElements/Permission/AccessDenied";
+import HotelOperationsPageHeader from "@/components/hotel-reservation/HotelOperationsPageHeader";
 import {
   CATEGORY,
   ROOM_SERVICE_ORDER_STATUS,
-  ROOM_SERVICE_ORDER_STATUS_COLOR,
   ROOM_SERVICE_ORDER_STATUS_LABEL,
 } from "@/utils/hotel-reservation/constants";
 import { apiOk, money } from "@/utils/hotel-reservation/api";
+import {
+  POS_BLUE,
+  POS_INK,
+  POS_MUTED,
+  posOutlinedButtonSx,
+  posPanelSx,
+  posPrimaryButtonSx,
+  posSearchFieldSx,
+  posTableCardSx,
+} from "@/utils/hotel-reservation/posTheme";
 import BASE_URL from "Base/api";
 
 function formatDt(value) {
@@ -46,6 +55,25 @@ function formatDt(value) {
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
   return d.toLocaleString();
+}
+
+function orderStatusChipSx(status) {
+  switch (Number(status)) {
+    case ROOM_SERVICE_ORDER_STATUS.Received:
+      return { bgcolor: "#DBEAFE", color: "#1D4ED8" };
+    case ROOM_SERVICE_ORDER_STATUS.Preparing:
+      return { bgcolor: "#FEF3C7", color: "#B45309" };
+    case ROOM_SERVICE_ORDER_STATUS.OutForDelivery:
+      return { bgcolor: "#E0E7FF", color: "#4338CA" };
+    case ROOM_SERVICE_ORDER_STATUS.Delivered:
+      return { bgcolor: "#DCFCE7", color: "#15803D" };
+    case ROOM_SERVICE_ORDER_STATUS.Rejected:
+      return { bgcolor: "#FEE2E2", color: "#B91C1C" };
+    case ROOM_SERVICE_ORDER_STATUS.Cancelled:
+      return { bgcolor: "#F1F5F9", color: POS_MUTED };
+    default:
+      return { bgcolor: "#F1F5F9", color: POS_MUTED };
+  }
 }
 
 export default function HotelReservationRoomServiceOrdersPage() {
@@ -68,9 +96,9 @@ export default function HotelReservationRoomServiceOrdersPage() {
     search,
     setSearch,
     setPage,
-    setPageSize,
     setExtraQuery,
     fetchData: fetchList,
+    loading,
   } = usePaginatedFetch(
     "HotelReservationRoomServiceOrder/GetOrdersPaged",
     "",
@@ -185,36 +213,50 @@ export default function HotelReservationRoomServiceOrdersPage() {
   const pageCount = Math.max(1, Math.ceil((totalCount || 0) / pageSize));
   const st = detail?.status ?? detail?.Status;
 
+  const filterSelectSx = {
+    minWidth: { xs: "100%", sm: 180 },
+    flex: { md: "0 1 180px" },
+    "& .MuiOutlinedInput-root": { borderRadius: 2.5, minHeight: 48, bgcolor: "#fff", fontWeight: 600 },
+  };
+
   return (
     <>
       <ToastContainer />
-      <div className={styles.pageTitle}>
-        <h1>Room service orders</h1>
-        <ul>
-          <li><Link href="/hotel-reservation/dashboard/">Hotel Reservation</Link></li>
-          <li>Room service orders</li>
-        </ul>
-      </div>
-      <Grid container spacing={1} sx={{ mb: 2 }}>
-        <Grid item xs={12} md={4}>
-          <Search className="search-form">
-            <StyledInputBase
-              placeholder="Search reference, guest, room…"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                const extra = {
-                  ...(propertyFilter ? { propertyId: propertyFilter } : {}),
-                  ...(statusFilter ? { status: statusFilter } : {}),
-                };
-                fetchList(1, e.target.value, pageSize, false, "", extra);
-                setPage(1);
-              }}
-            />
-          </Search>
-        </Grid>
-        <Grid item xs={6} md={3}>
-          <FormControl fullWidth size="small">
+      <HotelOperationsPageHeader
+        title="Room service orders"
+        subtitle="Kitchen queue and billing"
+        actions={
+          <Button startIcon={<RefreshIcon />} onClick={refresh} variant="outlined" sx={posOutlinedButtonSx}>
+            Refresh
+          </Button>
+        }
+      />
+
+      <Stack spacing={2}>
+        <Stack direction={{ xs: "column", md: "row" }} spacing={1.5} flexWrap="wrap" useFlexGap>
+          <TextField
+            fullWidth
+            placeholder="Search reference, guest, room…"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              const extra = {
+                ...(propertyFilter ? { propertyId: propertyFilter } : {}),
+                ...(statusFilter ? { status: statusFilter } : {}),
+              };
+              fetchList(1, e.target.value, pageSize, false, "", extra);
+              setPage(1);
+            }}
+            sx={{ ...posSearchFieldSx, flex: { md: "1 1 280px" } }}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon sx={{ color: POS_MUTED, fontSize: 22 }} />
+                </InputAdornment>
+              ),
+            }}
+          />
+          <FormControl size="small" sx={filterSelectSx}>
             <InputLabel>Property</InputLabel>
             <Select value={propertyFilter} label="Property" onChange={(e) => setPropertyFilter(e.target.value)}>
               <MenuItem value="">All</MenuItem>
@@ -223,9 +265,7 @@ export default function HotelReservationRoomServiceOrdersPage() {
               ))}
             </Select>
           </FormControl>
-        </Grid>
-        <Grid item xs={6} md={3}>
-          <FormControl fullWidth size="small">
+          <FormControl size="small" sx={filterSelectSx}>
             <InputLabel>Status</InputLabel>
             <Select value={statusFilter} label="Status" onChange={(e) => setStatusFilter(e.target.value)}>
               <MenuItem value="">All</MenuItem>
@@ -234,171 +274,239 @@ export default function HotelReservationRoomServiceOrdersPage() {
               ))}
             </Select>
           </FormControl>
-        </Grid>
-        <Grid item xs={12} md={2} display="flex" justifyContent={{ xs: "flex-start", md: "flex-end" }}>
-          <Button startIcon={<RefreshIcon />} onClick={refresh}>Refresh</Button>
-        </Grid>
-      </Grid>
+        </Stack>
 
-      <TableContainer component={Paper}>
-        <Table className="dark-table" size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>Reference</TableCell>
-              <TableCell>Property</TableCell>
-              <TableCell>Room</TableCell>
-              <TableCell>Guest</TableCell>
-              <TableCell>Placed</TableCell>
-              <TableCell>Status</TableCell>
-              <TableCell align="right">Total</TableCell>
-              <TableCell />
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {!list?.length ? (
-              <TableRow>
-                <TableCell colSpan={8}><Typography color="text.secondary">No orders</Typography></TableCell>
-              </TableRow>
-            ) : (
-              list.map((row) => {
-                const status = row.status ?? row.Status;
-                return (
-                  <TableRow key={row.id ?? row.Id} hover sx={{ cursor: "pointer" }} onClick={() => openDetail(row.id ?? row.Id)}>
-                    <TableCell>{row.publicReference ?? row.PublicReference}</TableCell>
-                    <TableCell>{row.propertyName ?? row.PropertyName}</TableCell>
-                    <TableCell>{row.roomNumber ?? row.RoomNumber}</TableCell>
-                    <TableCell>{row.guestName ?? row.GuestName}</TableCell>
-                    <TableCell>{formatDt(row.placedOnUtc ?? row.PlacedOnUtc)}</TableCell>
-                    <TableCell>
-                      <Chip
-                        size="small"
-                        label={row.statusLabel ?? row.StatusLabel ?? ROOM_SERVICE_ORDER_STATUS_LABEL[status]}
-                        color={ROOM_SERVICE_ORDER_STATUS_COLOR[status] || "default"}
-                      />
+        <Box sx={posTableCardSx}>
+          <TableContainer>
+            <Table size="medium">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Reference</TableCell>
+                  <TableCell>Property</TableCell>
+                  <TableCell>Room</TableCell>
+                  <TableCell>Guest</TableCell>
+                  <TableCell>Placed</TableCell>
+                  <TableCell>Status</TableCell>
+                  <TableCell align="right">Total</TableCell>
+                  <TableCell align="right" sx={{ minWidth: 88 }} />
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {loading && !list?.length ? (
+                  <TableRow>
+                    <TableCell colSpan={8}>
+                      <Stack direction="row" justifyContent="center" py={4}>
+                        <CircularProgress size={32} sx={{ color: POS_BLUE }} />
+                      </Stack>
                     </TableCell>
-                    <TableCell align="right">
-                      {row.currencyCode ?? row.CurrencyCode} {money(row.subTotal ?? row.SubTotal)}
-                    </TableCell>
-                    <TableCell><Button size="small">View</Button></TableCell>
                   </TableRow>
-                );
-              })
-            )}
-          </TableBody>
-        </Table>
-      </TableContainer>
+                ) : !list?.length ? (
+                  <TableRow>
+                    <TableCell colSpan={8}>
+                      <Typography sx={{ color: POS_MUTED, fontWeight: 600, py: 3, textAlign: "center" }}>
+                        No orders
+                      </Typography>
+                    </TableCell>
+                  </TableRow>
+                ) : (
+                  list.map((row) => {
+                    const status = row.status ?? row.Status;
+                    const id = row.id ?? row.Id;
+                    const chip = orderStatusChipSx(status);
+                    return (
+                      <TableRow
+                        key={id}
+                        hover
+                        sx={{ cursor: "pointer", "&:hover": { bgcolor: "#F8FAFC" } }}
+                        onClick={() => openDetail(id)}
+                      >
+                        <TableCell sx={{ fontWeight: 800, color: POS_INK }}>
+                          {row.publicReference ?? row.PublicReference}
+                        </TableCell>
+                        <TableCell sx={{ fontWeight: 600 }}>{row.propertyName ?? row.PropertyName}</TableCell>
+                        <TableCell sx={{ fontWeight: 700 }}>{row.roomNumber ?? row.RoomNumber}</TableCell>
+                        <TableCell>{row.guestName ?? row.GuestName}</TableCell>
+                        <TableCell sx={{ fontWeight: 600 }}>{formatDt(row.placedOnUtc ?? row.PlacedOnUtc)}</TableCell>
+                        <TableCell>
+                          <Chip
+                            size="small"
+                            label={row.statusLabel ?? row.StatusLabel ?? ROOM_SERVICE_ORDER_STATUS_LABEL[status]}
+                            sx={{ fontWeight: 800, borderRadius: 1.5, ...chip }}
+                          />
+                        </TableCell>
+                        <TableCell align="right" sx={{ fontWeight: 700 }}>
+                          {row.currencyCode ?? row.CurrencyCode} {money(row.subTotal ?? row.SubTotal)}
+                        </TableCell>
+                        <TableCell align="right" onClick={(e) => e.stopPropagation()}>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            onClick={() => openDetail(id)}
+                            sx={{ ...posOutlinedButtonSx, minHeight: 36, px: 1.5, fontSize: 13 }}
+                          >
+                            View
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })
+                )}
+              </TableBody>
+            </Table>
+          </TableContainer>
+        </Box>
 
-      {totalCount > pageSize ? (
-        <Pagination
-          sx={{ mt: 2, display: "flex", justifyContent: "center" }}
-          count={pageCount}
-          page={page}
-          onChange={(_, p) => {
-            setPage(p);
-            const extra = {
-              ...(propertyFilter ? { propertyId: propertyFilter } : {}),
-              ...(statusFilter ? { status: statusFilter } : {}),
-            };
-            fetchList(p, search, pageSize, false, "", extra);
-          }}
-        />
-      ) : null}
+        {totalCount > pageSize ? (
+          <Pagination
+            sx={{
+              display: "flex",
+              justifyContent: "center",
+              "& .MuiPaginationItem-root.Mui-selected": { bgcolor: POS_BLUE, color: "#fff" },
+            }}
+            count={pageCount}
+            page={page}
+            onChange={(_, p) => {
+              setPage(p);
+              const extra = {
+                ...(propertyFilter ? { propertyId: propertyFilter } : {}),
+                ...(statusFilter ? { status: statusFilter } : {}),
+              };
+              fetchList(p, search, pageSize, false, "", extra);
+            }}
+          />
+        ) : null}
+      </Stack>
 
-      <Dialog open={detailOpen} onClose={() => setDetailOpen(false)} maxWidth="sm" fullWidth>
-        <DialogTitle>{detail?.publicReference ?? detail?.PublicReference ?? "Order"}</DialogTitle>
-        <DialogContent dividers>
+      <Dialog
+        open={detailOpen}
+        onClose={() => setDetailOpen(false)}
+        maxWidth="sm"
+        fullWidth
+        PaperProps={{ sx: { borderRadius: 3, border: "1px solid #E6EBF2" } }}
+      >
+        <DialogTitle sx={{ fontWeight: 800, color: POS_INK }}>
+          {detail?.publicReference ?? detail?.PublicReference ?? "Order"}
+        </DialogTitle>
+        <DialogContent dividers sx={{ borderColor: "#E2E8F0" }}>
           {detail ? (
             <>
-              <Typography variant="body2" gutterBottom>
-                {detail.propertyName ?? detail.PropertyName} · Room {detail.roomNumber ?? detail.RoomNumber} · {detail.guestName ?? detail.GuestName}
+              <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>
+                {detail.propertyName ?? detail.PropertyName} · Room {detail.roomNumber ?? detail.RoomNumber} ·{" "}
+                {detail.guestName ?? detail.GuestName}
               </Typography>
-              <Typography variant="body2" color="text.secondary" gutterBottom>
+              <Typography variant="body2" sx={{ color: POS_MUTED, fontWeight: 600, mb: 1.5 }}>
                 Placed {formatDt(detail.placedOnUtc ?? detail.PlacedOnUtc)}
               </Typography>
-              <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap", mb: 1 }}>
+              <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 1.5 }}>
                 <Chip
                   size="small"
                   label={detail.statusLabel ?? detail.StatusLabel}
-                  color={ROOM_SERVICE_ORDER_STATUS_COLOR[st] || "default"}
+                  sx={{ fontWeight: 800, borderRadius: 1.5, ...orderStatusChipSx(st) }}
                 />
                 {detail.billingStatusLabel ?? detail.BillingStatusLabel ? (
-                  <Chip size="small" variant="outlined" label={detail.billingStatusLabel ?? detail.BillingStatusLabel} />
+                  <Chip
+                    size="small"
+                    variant="outlined"
+                    label={detail.billingStatusLabel ?? detail.BillingStatusLabel}
+                    sx={{ fontWeight: 700, borderRadius: 1.5, borderColor: "#E2E8F0" }}
+                  />
                 ) : null}
-              </Box>
+              </Stack>
               {detail.preparationNotes ?? detail.PreparationNotes ? (
                 <AlertNote text={`Guest note: ${detail.preparationNotes ?? detail.PreparationNotes}`} />
               ) : null}
-              <Table size="small" sx={{ mt: 1 }}>
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Item</TableCell>
-                    <TableCell align="right">Qty</TableCell>
-                    <TableCell align="right">Price</TableCell>
-                    <TableCell align="right">Total</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {(detail.lines ?? detail.Lines ?? []).map((l) => (
-                    <TableRow key={`${l.menuItemId}-${l.name}`}>
-                      <TableCell>{l.name ?? l.Name}</TableCell>
-                      <TableCell align="right">{l.quantity ?? l.Quantity}</TableCell>
-                      <TableCell align="right">{money(l.unitPrice ?? l.UnitPrice)}</TableCell>
-                      <TableCell align="right">{money(l.lineTotal ?? l.LineTotal)}</TableCell>
+              <Box sx={{ ...posPanelSx, overflow: "hidden", mt: 2 }}>
+                <Table size="small">
+                  <TableHead>
+                    <TableRow>
+                      <TableCell sx={{ fontWeight: 800, color: POS_MUTED, fontSize: 11, textTransform: "uppercase" }}>
+                        Item
+                      </TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 800, color: POS_MUTED, fontSize: 11, textTransform: "uppercase" }}>
+                        Qty
+                      </TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 800, color: POS_MUTED, fontSize: 11, textTransform: "uppercase" }}>
+                        Price
+                      </TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 800, color: POS_MUTED, fontSize: 11, textTransform: "uppercase" }}>
+                        Total
+                      </TableCell>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-              <Typography variant="body1" fontWeight={700} align="right" sx={{ mt: 1 }}>
+                  </TableHead>
+                  <TableBody>
+                    {(detail.lines ?? detail.Lines ?? []).map((l) => (
+                      <TableRow key={`${l.menuItemId}-${l.name}`}>
+                        <TableCell sx={{ fontWeight: 600 }}>{l.name ?? l.Name}</TableCell>
+                        <TableCell align="right">{l.quantity ?? l.Quantity}</TableCell>
+                        <TableCell align="right">{money(l.unitPrice ?? l.UnitPrice)}</TableCell>
+                        <TableCell align="right" sx={{ fontWeight: 700 }}>{money(l.lineTotal ?? l.LineTotal)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </Box>
+              <Typography variant="body1" fontWeight={800} align="right" sx={{ mt: 2, color: POS_INK }}>
                 Total: {detail.currencyCode ?? detail.CurrencyCode} {money(detail.subTotal ?? detail.SubTotal)}
               </Typography>
               {st === ROOM_SERVICE_ORDER_STATUS.Received && update ? (
-                <Box sx={{ mt: 2 }}>
-                  <TextField
-                    fullWidth
-                    size="small"
-                    label="Rejection reason (required to reject)"
-                    value={rejectReason}
-                    onChange={(e) => setRejectReason(e.target.value)}
-                  />
-                </Box>
+                <TextField
+                  fullWidth
+                  size="small"
+                  label="Rejection reason (required to reject)"
+                  value={rejectReason}
+                  onChange={(e) => setRejectReason(e.target.value)}
+                  sx={{ mt: 2, ...posSearchFieldSx }}
+                />
               ) : null}
               {update && (detail.canReverseBilling ?? detail.CanReverseBilling) ? (
-                <Box sx={{ mt: 2 }}>
-                  <TextField
-                    fullWidth
-                    size="small"
-                    label="Reversal reason (required)"
-                    value={reverseReason}
-                    onChange={(e) => setReverseReason(e.target.value)}
-                  />
-                </Box>
+                <TextField
+                  fullWidth
+                  size="small"
+                  label="Reversal reason (required)"
+                  value={reverseReason}
+                  onChange={(e) => setReverseReason(e.target.value)}
+                  sx={{ mt: 2, ...posSearchFieldSx }}
+                />
               ) : null}
             </>
           ) : null}
         </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDetailOpen(false)}>Close</Button>
+        <DialogActions sx={{ px: 2.5, pb: 2, gap: 1, flexWrap: "wrap" }}>
+          <Button onClick={() => setDetailOpen(false)} sx={posOutlinedButtonSx}>
+            Close
+          </Button>
           {update && detail ? (
             <>
               {st === ROOM_SERVICE_ORDER_STATUS.Received ? (
                 <>
-                  <Button color="error" disabled={acting} onClick={() => statusAction(4, rejectReason)}>Reject</Button>
-                  <Button variant="contained" disabled={acting} onClick={() => statusAction(1)}>Start preparing</Button>
+                  <Button color="error" disabled={acting} onClick={() => statusAction(4, rejectReason)} sx={posOutlinedButtonSx}>
+                    Reject
+                  </Button>
+                  <Button variant="contained" disabled={acting} onClick={() => statusAction(1)} sx={posPrimaryButtonSx}>
+                    Start preparing
+                  </Button>
                 </>
               ) : null}
               {st === ROOM_SERVICE_ORDER_STATUS.Preparing ? (
-                <Button variant="contained" disabled={acting} onClick={() => statusAction(2)}>Out for delivery</Button>
+                <Button variant="contained" disabled={acting} onClick={() => statusAction(2)} sx={posPrimaryButtonSx}>
+                  Out for delivery
+                </Button>
               ) : null}
               {st === ROOM_SERVICE_ORDER_STATUS.OutForDelivery ? (
-                <Button variant="contained" disabled={acting} onClick={() => statusAction(3)}>Delivered</Button>
+                <Button variant="contained" disabled={acting} onClick={() => statusAction(3)} sx={posPrimaryButtonSx}>
+                  Delivered
+                </Button>
               ) : null}
               {(detail.canPostLegacyBilling ?? detail.CanPostLegacyBilling) ? (
                 <Button
                   disabled={acting}
-                  onClick={() => billingAction("PostLegacyBilling", {
-                    orderId: detail.id ?? detail.Id,
-                    reason: null,
-                  })}
+                  onClick={() =>
+                    billingAction("PostLegacyBilling", {
+                      orderId: detail.id ?? detail.Id,
+                      reason: null,
+                    })
+                  }
+                  sx={posOutlinedButtonSx}
                 >
                   Post to room bill
                 </Button>
@@ -406,10 +514,13 @@ export default function HotelReservationRoomServiceOrdersPage() {
               {(detail.canMarkLegacyUnbilled ?? detail.CanMarkLegacyUnbilled) ? (
                 <Button
                   disabled={acting}
-                  onClick={() => billingAction("MarkLegacyUnbilled", {
-                    orderId: detail.id ?? detail.Id,
-                    reason: null,
-                  })}
+                  onClick={() =>
+                    billingAction("MarkLegacyUnbilled", {
+                      orderId: detail.id ?? detail.Id,
+                      reason: null,
+                    })
+                  }
+                  sx={posOutlinedButtonSx}
                 >
                   Mark legacy unbilled
                 </Button>
@@ -418,10 +529,13 @@ export default function HotelReservationRoomServiceOrdersPage() {
                 <Button
                   color="error"
                   disabled={acting || !reverseReason.trim()}
-                  onClick={() => billingAction("ReverseOrderBilling", {
-                    orderId: detail.id ?? detail.Id,
-                    reason: reverseReason.trim(),
-                  })}
+                  onClick={() =>
+                    billingAction("ReverseOrderBilling", {
+                      orderId: detail.id ?? detail.Id,
+                      reason: reverseReason.trim(),
+                    })
+                  }
+                  sx={posOutlinedButtonSx}
                 >
                   Reverse billing
                 </Button>
@@ -436,8 +550,10 @@ export default function HotelReservationRoomServiceOrdersPage() {
 
 function AlertNote({ text }) {
   return (
-    <Typography variant="body2" sx={{ mt: 1, p: 1, bgcolor: "action.hover", borderRadius: 1 }}>
+  <Box sx={{ ...posPanelSx, p: 1.25, bgcolor: "#FFFBEB", borderColor: "#FDE68A" }}>
+    <Typography variant="body2" sx={{ fontWeight: 600, color: "#92400E" }}>
       {text}
     </Typography>
+  </Box>
   );
 }

@@ -216,6 +216,14 @@ export function packageDropdownLabel(pkg) {
   return `${name} - ${meal} - ${charging}`;
 }
 
+/** Touch / compact picker: package identity + charging (meal is a separate field). */
+export function packageCompactLabel(pkg) {
+  if (!pkg) return "";
+  const name = packageDisplayName(pkg);
+  const charging = STAY_PACKAGE_CHARGING_LABEL[Number(pkg.chargingType)] || "Package";
+  return `${name} - ${charging}`;
+}
+
 export function packageScheduleLabel(pkg) {
   if (!pkg) return "";
   const charging = Number(pkg.chargingType);

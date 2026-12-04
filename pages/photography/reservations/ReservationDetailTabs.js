@@ -28,6 +28,7 @@ import AssignmentIcon from "@mui/icons-material/Assignment";
 import PrintIcon from "@mui/icons-material/Print";
 import PreviewIcon from "@mui/icons-material/Preview";
 import EditIcon from "@mui/icons-material/Edit";
+import { toast } from "react-toastify";
 import BASE_URL from "Base/api";
 import IsPermissionEnabled from "@/components/utils/IsPermissionEnabled";
 import AddReservationQuotationDialog from "./AddReservationQuotationDialog";
@@ -178,7 +179,32 @@ function normalizeQuotation(q) {
       qty: pick(a, "qty", "Qty"),
       lineTotal: pick(a, "lineTotal", "LineTotal"),
     })),
+    quotationItems: (pick(q, "quotationItems", "QuotationItems") || []).map((item) => ({
+      id: pick(item, "id", "Id"),
+      itemId: pick(item, "itemId", "ItemId"),
+      itemName: pick(item, "itemName", "ItemName"),
+      unitPrice: pick(item, "unitPrice", "UnitPrice"),
+      qty: pick(item, "qty", "Qty"),
+      lineTotal: pick(item, "lineTotal", "LineTotal"),
+      displayOrder: pick(item, "displayOrder", "DisplayOrder"),
+      confirmationStatus: Number(pick(item, "confirmationStatus", "ConfirmationStatus") ?? 1),
+      confirmationStatusName:
+        pick(item, "confirmationStatusName", "ConfirmationStatusName") || "Pending",
+    })),
   };
+}
+
+function isQuotationItemConfirmed(item) {
+  const n = Number(item?.confirmationStatus ?? 0);
+  if (n === 2) return true;
+  const name = String(item?.confirmationStatusName || "")
+    .toLowerCase()
+    .replace(/[\s_-]/g, "");
+  return name.includes("confirm") || name.includes("approv");
+}
+
+function quotationItemStatusLabel(item) {
+  return isQuotationItemConfirmed(item) ? "Confirmed" : "Pending";
 }
 
 function normalizePayment(p) {
@@ -334,6 +360,18 @@ function quotationBodyHtml(q, company) {
       </tr>`
     )
     .join("");
+  const itemRows = (q.quotationItems || [])
+    .map(
+      (item) => `
+      <tr>
+        <td class="product-cell"><strong>${item.itemName || "-"}</strong></td>
+        <td class="desc-cell">Item</td>
+        <td class="num-cell">${formatCurrency(item.unitPrice)}</td>
+        <td class="num-cell center">${item.qty ?? "-"}</td>
+        <td class="num-cell"><strong>${formatCurrency(item.lineTotal)}</strong></td>
+      </tr>`
+    )
+    .join("");
   const addOnRows = (q.addOns || [])
     .map(
       (a) => `
@@ -415,7 +453,7 @@ function quotationBodyHtml(q, company) {
         </tr>
       </thead>
       <tbody>
-        ${lineRows}${addOnRows}${discountRow}${transportRow}
+        ${lineRows}${itemRows}${addOnRows}${discountRow}${transportRow}
         <tr class="subtotal-row">
           <td colspan="4">Subtotal</td>
           <td class="num-cell"><strong>${formatCurrency(q.subTotal)}</strong></td>
@@ -530,6 +568,20 @@ function invoiceBodyHtml({ quotation: q, payments, balance, company }) {
         <td class="num-cell">${formatCurrency(l.unitPrice)}</td>
         <td class="num-cell center">${l.qty ?? "-"}</td>
         <td class="num-cell"><strong>${formatCurrency(l.lineTotal)}</strong></td>
+      </tr>`
+    )
+    .join("");
+
+  const itemRows = (q.quotationItems || [])
+    .filter(isQuotationItemConfirmed)
+    .map(
+      (item) => `
+      <tr>
+        <td class="product-cell"><strong>${item.itemName || "-"}</strong></td>
+        <td class="desc-cell">Item</td>
+        <td class="num-cell">${formatCurrency(item.unitPrice)}</td>
+        <td class="num-cell center">${item.qty ?? "-"}</td>
+        <td class="num-cell"><strong>${formatCurrency(item.lineTotal)}</strong></td>
       </tr>`
     )
     .join("");
@@ -667,7 +719,7 @@ function invoiceBodyHtml({ quotation: q, payments, balance, company }) {
         </tr>
       </thead>
       <tbody>
-        ${lineRows}${addOnRows}${discountRow}${transportRow}
+        ${lineRows}${itemRows}${addOnRows}${discountRow}${transportRow}
         <tr class="subtotal-row">
           <td colspan="4">Subtotal (approved packages)</td>
           <td class="num-cell"><strong>${formatCurrency(q.subTotal)}</strong></td>
@@ -789,7 +841,8 @@ export default function ReservationDetailTabs({
   companyId: companyIdProp,
   onCompanyChange,
 }) {
-  const { create: canCreateQuotation } = IsPermissionEnabled(QUOTATION_CATEGORY_ID);
+  const { create: canCreateQuotation, approve1: canApproveQuotation } =
+    IsPermissionEnabled(QUOTATION_CATEGORY_ID);
 
   const [taskAgentTypes, setTaskAgentTypes] = useState([]);
   const [tab, setTab] = useState(0);
@@ -1014,6 +1067,31 @@ export default function ReservationDetailTabs({
   useEffect(() => {
     load();
   }, [load]);
+
+  const confirmQuotationItem = async (quotationId, itemId) => {
+    if (!quotationId || !itemId || !canApproveQuotation) return;
+    const token = localStorage.getItem("token");
+    try {
+      const res = await fetch(
+        `${BASE_URL}/PhotographyQuotation/ConfirmQuotationItem?quotationId=${quotationId}&itemId=${itemId}`,
+        { method: "POST", headers: { Authorization: `Bearer ${token}` } }
+      );
+      const data = await res.json();
+      const ok =
+        data?.statusCode === 200 ||
+        data?.StatusCode === 200 ||
+        data?.statusCode === "SUCCESS" ||
+        data?.StatusCode === "SUCCESS";
+      if (ok) {
+        toast.success(data?.message || data?.Message || "Item confirmed");
+        await load({ silent: true });
+      } else {
+        toast.error(data?.message || data?.Message || "Failed to confirm item");
+      }
+    } catch (e) {
+      toast.error(e.message || "Failed to confirm item");
+    }
+  };
 
   // One reservation → one quotation card (API consolidates duplicates).
   const visibleQuotations = useMemo(() => {
@@ -1354,6 +1432,41 @@ export default function ReservationDetailTabs({
                               </TableRow>
                             );
                           })}
+                          {(selected.quotationItems || []).map((item) => {
+                            const itemStatus = quotationItemStatusLabel(item);
+                            const itemConfirmed = isQuotationItemConfirmed(item);
+                            return (
+                              <TableRow key={item.id || `item-${item.itemName}`}>
+                                <TableCell>
+                                  <Typography variant="body2">{item.itemName}</Typography>
+                                  <Typography variant="caption" color="text.secondary" display="block">
+                                    Item
+                                  </Typography>
+                                  {canApproveQuotation && !itemConfirmed && item.id ? (
+                                    <Button
+                                      size="small"
+                                      variant="outlined"
+                                      color="success"
+                                      sx={{ mt: 0.75, textTransform: "none" }}
+                                      onClick={() => confirmQuotationItem(selected.id, item.id)}
+                                    >
+                                      Approve
+                                    </Button>
+                                  ) : null}
+                                </TableCell>
+                                <TableCell>
+                                  <Chip
+                                    size="small"
+                                    label={itemStatus}
+                                    color={itemConfirmed ? "success" : "warning"}
+                                    sx={{ height: 20, fontSize: 10 }}
+                                  />
+                                </TableCell>
+                                <TableCell align="right">{item.qty}</TableCell>
+                                <TableCell align="right">{money(item.lineTotal)}</TableCell>
+                              </TableRow>
+                            );
+                          })}
                           {!hideApprovedOnQuotationTab &&
                             (selected.addOns || []).map((a) => (
                               <TableRow key={a.id || a.name}>
@@ -1371,6 +1484,7 @@ export default function ReservationDetailTabs({
                               </TableRow>
                             ))}
                           {quotationDetailLines.length === 0 &&
+                            (!(selected.quotationItems || []).length) &&
                             (!hideApprovedOnQuotationTab
                               ? !selected.addOns || selected.addOns.length === 0
                               : true) && (

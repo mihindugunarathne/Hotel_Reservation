@@ -1,25 +1,40 @@
 import React, { useState } from "react";
-import { Checkbox, FormControlLabel, Typography } from "@mui/material";
+import { Checkbox, FormControlLabel, IconButton, Typography } from "@mui/material";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Modal from "@mui/material/Modal";
 import TextField from "@mui/material/TextField";
+import AddIcon from "@mui/icons-material/Add";
+import CloseIcon from "@mui/icons-material/Close";
 import { Field, Form, Formik } from "formik";
 import { toast } from "react-toastify";
+import {
+  POS_INK,
+  POS_MUTED,
+  posHeaderAddButtonSx,
+  posModalPaperSx,
+  posOutlinedButtonSx,
+  posPrimaryButtonSx,
+} from "@/utils/hotel-reservation/posTheme";
 import BASE_URL from "Base/api";
 
-const style = { position: "absolute", top: "50%", left: "50%", transform: "translate(-50%, -50%)", width: 480, bgcolor: "background.paper", boxShadow: 24, p: 2 };
-
-export default function AddGuest({ fetchItems }) {
+export default function AddGuest({ fetchItems, triggerVariant = "text" }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button variant="outlined" onClick={() => setOpen(true)}>+ add guest</Button>
+      <Button
+        variant={triggerVariant === "outlined" ? "contained" : "text"}
+        startIcon={<AddIcon />}
+        onClick={() => setOpen(true)}
+        sx={triggerVariant === "outlined" ? posHeaderAddButtonSx : { fontWeight: 800, textTransform: "none" }}
+      >
+        Add guest
+      </Button>
       <Modal open={open} onClose={() => setOpen(false)}>
-        <Box sx={style} className="bg-black">
+        <Box sx={posModalPaperSx}>
           <Formik
             initialValues={{ DisplayName: "", Phone: "", Email: "", Notes: "", IsActive: true }}
-            onSubmit={(values) => {
+            onSubmit={(values, { setSubmitting }) => {
               const token = localStorage.getItem("token");
               fetch(`${BASE_URL}/HotelReservationGuestProfile/CreateGuest`, {
                 method: "POST",
@@ -40,21 +55,54 @@ export default function AddGuest({ fetchItems }) {
                     setOpen(false);
                     fetchItems?.();
                   } else toast.error(d.message || "Could not save");
-                });
+                })
+                .finally(() => setSubmitting(false));
             }}
           >
-            {({ values, setFieldValue }) => (
+            {({ values, setFieldValue, isSubmitting }) => (
               <Form>
-                <Typography variant="h6">Add guest</Typography>
+                <Box display="flex" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
+                  <Typography variant="h6" fontWeight={800} sx={{ color: POS_INK }}>
+                    Add guest
+                  </Typography>
+                  <IconButton aria-label="Close" onClick={() => setOpen(false)} size="small">
+                    <CloseIcon />
+                  </IconButton>
+                </Box>
                 <Field as={TextField} fullWidth size="small" name="DisplayName" label="Name" margin="dense" required />
                 <Field as={TextField} fullWidth size="small" name="Phone" label="Phone" margin="dense" />
                 <Field as={TextField} fullWidth size="small" name="Email" label="Email" type="email" margin="dense" />
-                <Typography variant="caption" color="text.secondary">Phone or email is required.</Typography>
-                <Field as={TextField} fullWidth size="small" name="Notes" label="Notes (optional)" margin="dense" multiline rows={2} />
-                <FormControlLabel control={<Field as={Checkbox} name="IsActive" checked={values.IsActive} onChange={() => setFieldValue("IsActive", !values.IsActive)} />} label="Active" />
-                <Box display="flex" justifyContent="space-between" mt={2}>
-                  <Button onClick={() => setOpen(false)}>Cancel</Button>
-                  <Button type="submit" variant="contained">Save</Button>
+                <Typography variant="caption" sx={{ color: POS_MUTED, fontWeight: 600, display: "block", mb: 0.5 }}>
+                  Phone or email is required.
+                </Typography>
+                <Field
+                  as={TextField}
+                  fullWidth
+                  size="small"
+                  name="Notes"
+                  label="Notes (optional)"
+                  margin="dense"
+                  multiline
+                  rows={2}
+                />
+                <FormControlLabel
+                  control={
+                    <Field
+                      as={Checkbox}
+                      name="IsActive"
+                      checked={values.IsActive}
+                      onChange={() => setFieldValue("IsActive", !values.IsActive)}
+                    />
+                  }
+                  label="Active"
+                />
+                <Box display="flex" justifyContent="flex-end" gap={1} mt={2.5}>
+                  <Button onClick={() => setOpen(false)} disabled={isSubmitting} sx={posOutlinedButtonSx}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" variant="contained" disabled={isSubmitting} sx={posPrimaryButtonSx}>
+                    Save
+                  </Button>
                 </Box>
               </Form>
             )}

@@ -1,8 +1,12 @@
-import React from "react";
+import React, { useMemo, useState } from "react";
 import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
   Box,
   Button,
   Checkbox,
+  Chip,
   Divider,
   Drawer,
   FormControl,
@@ -15,6 +19,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import TuneIcon from "@mui/icons-material/Tune";
 
 const Section = ({ title, children }) => (
@@ -35,6 +40,70 @@ const Section = ({ title, children }) => (
   </Box>
 );
 
+const statusIdOf = (status) => Number(status?.id ?? status?.Id);
+const statusNameOf = (status) => status?.name ?? status?.Name ?? "";
+const statusColorOf = (status) => status?.colorCode || status?.ColorCode || "#6366F1";
+
+const buildStatusGroups = (statuses, agentTypes) => {
+  const list = Array.isArray(statuses) ? statuses : [];
+  const groupedIds = new Set();
+
+  const agentGroups = (agentTypes || [])
+    .map((agent) => {
+      const items = list.filter((status) => {
+        const types = (status.agentTypes ?? status.AgentTypes ?? [])
+          .map(Number)
+          .filter(Number.isFinite);
+        return types.includes(Number(agent.value));
+      });
+      items.forEach((status) => groupedIds.add(statusIdOf(status)));
+      return {
+        key: `agent-${agent.value}`,
+        title: agent.label,
+        kind: "Agent",
+        items,
+      };
+    })
+    .filter((group) => group.items.length > 0);
+
+  const technicianNames = new Set();
+  list.forEach((status) => {
+    (status.technicianTypes ?? status.TechnicianTypes ?? []).forEach((name) => {
+      const trimmed = String(name || "").trim();
+      if (trimmed) technicianNames.add(trimmed);
+    });
+  });
+
+  const technicianGroups = [...technicianNames]
+    .sort((a, b) => a.localeCompare(b))
+    .map((name) => {
+      const items = list.filter((status) =>
+        (status.technicianTypes ?? status.TechnicianTypes ?? []).some(
+          (item) => String(item).trim().toLowerCase() === name.toLowerCase()
+        )
+      );
+      items.forEach((status) => groupedIds.add(statusIdOf(status)));
+      return {
+        key: `tech-${name}`,
+        title: name,
+        kind: "Technician",
+        items,
+      };
+    });
+
+  const other = list.filter((status) => !groupedIds.has(statusIdOf(status)));
+  if (other.length) {
+    technicianGroups.push({
+      key: "other",
+      title: "Other statuses",
+      kind: "Other",
+      items: other,
+    });
+  }
+
+  return [...agentGroups, ...technicianGroups];
+};
+
 export default function BoardSettingsDrawer({
   open,
   onClose,
@@ -43,6 +112,7 @@ export default function BoardSettingsDrawer({
   statuses,
   eventTypes,
   teams,
+  agentTypes,
 }) {
   const set = (patch) => onChange({ ...settings, ...patch });
 
@@ -100,7 +170,7 @@ export default function BoardSettingsDrawer({
               Display settings
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600 }}>
-              Saved on this device for TV / wall use
+              Saved for your user on this device
             </Typography>
           </Box>
         </Stack>
@@ -230,55 +300,13 @@ export default function BoardSettingsDrawer({
 
           <Divider />
 
-          <Section title="Visible statuses">
-            <Box
-              sx={{
-                bgcolor: "#fff",
-                border: "1px solid #E2E8F0",
-                borderRadius: 2,
-                p: 1,
-              }}
-            >
-              <Stack spacing={0.15}>
-                {(statuses || []).map((s) => {
-                  const id = s.id ?? s.Id;
-                  const name = s.name ?? s.Name;
-                  const color = s.colorCode || s.ColorCode || "#6366F1";
-                  return (
-                    <FormControlLabel
-                      key={id}
-                      control={
-                        <Checkbox
-                          checked={visibleIds.includes(id)}
-                          onChange={() => toggleStatus(id)}
-                        />
-                      }
-                      label={
-                        <Stack direction="row" spacing={1} alignItems="center">
-                          <Box
-                            sx={{
-                              width: 10,
-                              height: 10,
-                              borderRadius: "50%",
-                              bgcolor: color,
-                            }}
-                          />
-                          <Typography sx={{ fontWeight: 700, fontSize: 14 }}>{name}</Typography>
-                        </Stack>
-                      }
-                      sx={{
-                        m: 0,
-                        px: 0.75,
-                        py: 0.35,
-                        borderRadius: 1.5,
-                        "&:hover": { bgcolor: "#F8FAFC" },
-                      }}
-                    />
-                  );
-                })}
-              </Stack>
-            </Box>
-          </Section>
+          <VisibleStatuses
+            statuses={statuses}
+            agentTypes={agentTypes}
+            visibleIds={visibleIds}
+            onToggle={toggleStatus}
+            onSetVisible={(next) => set({ visibleStatusIds: next })}
+          />
 
           <Button
             variant="contained"
@@ -298,5 +326,134 @@ export default function BoardSettingsDrawer({
         </Stack>
       </Box>
     </Drawer>
+  );
+}
+
+function StatusCheckbox({ status, checked, onToggle }) {
+  const id = statusIdOf(status);
+  return (
+    <FormControlLabel
+      control={<Checkbox checked={checked} onChange={() => onToggle(id)} />}
+      label={
+        <Stack direction="row" spacing={1} alignItems="center">
+          <Box
+            sx={{
+              width: 10,
+              height: 10,
+              borderRadius: "50%",
+              bgcolor: statusColorOf(status),
+            }}
+          />
+          <Typography sx={{ fontWeight: 700, fontSize: 14 }}>{statusNameOf(status)}</Typography>
+        </Stack>
+      }
+      sx={{
+        m: 0,
+        px: 0.75,
+        py: 0.15,
+        borderRadius: 1.5,
+        "&:hover": { bgcolor: "#F8FAFC" },
+      }}
+    />
+  );
+}
+
+function VisibleStatuses({ statuses, agentTypes, visibleIds, onToggle, onSetVisible }) {
+  const groups = useMemo(
+    () => buildStatusGroups(statuses, agentTypes),
+    [statuses, agentTypes]
+  );
+  const [expanded, setExpanded] = useState({});
+  const allIds = (statuses || []).map(statusIdOf).filter(Number.isFinite);
+  const allSelected = allIds.length > 0 && allIds.every((id) => visibleIds.includes(id));
+
+  const setGroup = (items, select) => {
+    const ids = items.map(statusIdOf).filter(Number.isFinite);
+    const next = select
+      ? [...new Set([...visibleIds, ...ids])]
+      : visibleIds.filter((id) => !ids.includes(Number(id)));
+    onSetVisible(next);
+  };
+
+  return (
+    <Box>
+      <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
+        <Typography
+          sx={{
+            fontWeight: 800,
+            fontSize: 12,
+            letterSpacing: 0.6,
+            textTransform: "uppercase",
+            color: "#64748B",
+          }}
+        >
+          Visible statuses
+        </Typography>
+        <Button
+          size="small"
+          onClick={() => onSetVisible(allSelected ? [] : allIds)}
+          sx={{ fontWeight: 700 }}
+        >
+          {allSelected ? "Deselect all" : "Select all"}
+        </Button>
+      </Stack>
+      <Stack spacing={1}>
+        {groups.map((group) => {
+          const ids = group.items.map(statusIdOf).filter(Number.isFinite);
+          const selectedCount = ids.filter((id) => visibleIds.includes(id)).length;
+          const groupAll = ids.length > 0 && selectedCount === ids.length;
+          const isOpen = expanded[group.key] !== false;
+          return (
+            <Accordion
+              key={group.key}
+              expanded={isOpen}
+              onChange={() => setExpanded((current) => ({ ...current, [group.key]: !isOpen }))}
+              disableGutters
+              elevation={0}
+              sx={{
+                bgcolor: "#fff",
+                border: "1px solid #E2E8F0",
+                borderRadius: "8px !important",
+                "&:before": { display: "none" },
+                overflow: "hidden",
+              }}
+            >
+              <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={{ px: 1.25, minHeight: 44 }}>
+                <Stack direction="row" spacing={1} alignItems="center" sx={{ width: "100%", pr: 1 }}>
+                  <Typography sx={{ fontWeight: 800, fontSize: 14, flex: 1 }}>{group.title}</Typography>
+                  <Chip
+                    size="small"
+                    label={group.kind}
+                    sx={{ height: 22, fontWeight: 700, bgcolor: "#F1F5F9" }}
+                  />
+                  <Typography variant="caption" sx={{ fontWeight: 700, color: "#64748B" }}>
+                    {selectedCount}/{ids.length}
+                  </Typography>
+                </Stack>
+              </AccordionSummary>
+              <AccordionDetails sx={{ pt: 0, px: 1 }}>
+                <Button
+                  size="small"
+                  onClick={() => setGroup(group.items, !groupAll)}
+                  sx={{ fontWeight: 700, mb: 0.5 }}
+                >
+                  {groupAll ? "Deselect all" : "Select all"}
+                </Button>
+                <Stack spacing={0.15}>
+                  {group.items.map((status) => (
+                    <StatusCheckbox
+                      key={`${group.key}-${statusIdOf(status)}`}
+                      status={status}
+                      checked={visibleIds.includes(statusIdOf(status))}
+                      onToggle={onToggle}
+                    />
+                  ))}
+                </Stack>
+              </AccordionDetails>
+            </Accordion>
+          );
+        })}
+      </Stack>
+    </Box>
   );
 }

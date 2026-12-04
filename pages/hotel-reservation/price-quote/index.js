@@ -1,17 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/router";
-import Link from "next/link";
-import styles from "@/styles/PageTitle.module.css";
 import {
   Alert,
   Box,
   Button,
+  CircularProgress,
+  Divider,
   FormControl,
   Grid,
   InputLabel,
   MenuItem,
   Paper,
   Select,
+  Stack,
   TextField,
   Typography,
 } from "@mui/material";
@@ -20,7 +21,16 @@ import EventAvailableIcon from "@mui/icons-material/EventAvailable";
 import { ToastContainer, toast } from "react-toastify";
 import BASE_URL from "Base/api";
 import AccessDenied from "@/components/UIElements/Permission/AccessDenied";
+import HotelOperationsPageHeader from "@/components/hotel-reservation/HotelOperationsPageHeader";
 import IsPermissionEnabled from "@/components/utils/IsPermissionEnabled";
+import {
+  POS_BLUE,
+  POS_INK,
+  POS_MUTED,
+  posOutlinedButtonSx,
+  posPanelSx,
+  posPrimaryButtonSx,
+} from "@/utils/hotel-reservation/posTheme";
 import {
   BOOKING_KIND,
   BOOKING_STATUS,
@@ -35,11 +45,16 @@ import {
 import { apiOk, money, pick } from "@/utils/hotel-reservation/api";
 import IncludedMealsPanel from "@/components/hotel-reservation/IncludedMealsPanel";
 
+import { formatOccupation } from "@/utils/hotel-reservation/format";
+import { fixedSlotWindow, formatFixedSlotUsage } from "@/utils/hotel-reservation/fixedSlot";
+
 function activeMealOptions(pkg) {
   return (pkg?.mealOptions || []).filter((o) => o.isActive !== false);
 }
-import { formatOccupation } from "@/utils/hotel-reservation/format";
-import { fixedSlotWindow, formatFixedSlotUsage } from "@/utils/hotel-reservation/fixedSlot";
+
+const formFieldControlSx = {
+  "& .MuiOutlinedInput-root": { borderRadius: 2.5, minHeight: 48, bgcolor: "#fff", fontWeight: 600 },
+};
 
 const emptyRow = () => ({ StayPackageId: "", StayPackageMealOptionId: "", Quantity: 1 });
 
@@ -231,20 +246,18 @@ export default function HotelReservationPriceQuote() {
   return (
     <>
       <ToastContainer />
-      <div className={styles.pageTitle}>
-        <h1>Price quote</h1>
-        <ul>
-          <li><Link href="/hotel-reservation/dashboard/">Hotel Reservation</Link></li>
-          <li>Price quote</li>
-        </ul>
-      </div>
-      <Paper sx={{ p: 2, mb: 2 }} ref={printRef}>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+      <HotelOperationsPageHeader
+        title="Price quote"
+        subtitle="Preview pricing without reserving a room"
+      />
+
+      <Paper sx={{ ...posPanelSx, p: { xs: 2, sm: 2.5 }, mb: 2 }} ref={printRef}>
+        <Typography variant="body2" sx={{ mb: 2, color: POS_MUTED, fontWeight: 600 }}>
           A quote uses the same stay packages as a booking. It does not reserve a room.
         </Typography>
         <Grid container spacing={2}>
           <Grid item xs={12} sm={6}>
-            <FormControl fullWidth size="small">
+            <FormControl fullWidth size="small" sx={formFieldControlSx}>
               <InputLabel>Property</InputLabel>
               <Select value={propertyId} label="Property" onChange={(e) => { setPropertyId(e.target.value); setRows([emptyRow()]); setQuote(null); }}>
                 {properties.map((p) => <MenuItem key={p.id} value={String(p.id)}>{p.name}</MenuItem>)}
@@ -254,7 +267,7 @@ export default function HotelReservationPriceQuote() {
           <Grid item xs={12}>
             {rows.map((row, idx) => (
               <Box key={idx} display="flex" gap={1} flexWrap="wrap" sx={{ mb: 1 }}>
-                <FormControl size="small" sx={{ minWidth: 280 }}>
+                <FormControl size="small" sx={{ minWidth: 280, ...formFieldControlSx }}>
                   <InputLabel>Package</InputLabel>
                   <Select
                     value={row.StayPackageId}
@@ -280,7 +293,7 @@ export default function HotelReservationPriceQuote() {
                   </Select>
                 </FormControl>
                 {row.StayPackageId ? (
-                  <FormControl size="small" sx={{ minWidth: 220 }}>
+                  <FormControl size="small" sx={{ minWidth: 220, ...formFieldControlSx }}>
                     <InputLabel>Meal option</InputLabel>
                     <Select
                       value={row.StayPackageMealOptionId || ""}
@@ -299,68 +312,154 @@ export default function HotelReservationPriceQuote() {
                   </FormControl>
                 ) : null}
                 {!whole && selected ? (
-                  <TextField size="small" type="number" label="Rooms" value={row.Quantity} sx={{ width: 100 }}
+                  <TextField
+                    size="small"
+                    type="number"
+                    label="Rooms"
+                    value={row.Quantity}
+                    sx={{ width: 100, ...formFieldControlSx }}
                     onChange={(e) => { const next = [...rows]; next[idx] = { ...next[idx], Quantity: e.target.value }; setRows(next); }}
-                    inputProps={{ min: 1 }} />
+                    inputProps={{ min: 1 }}
+                  />
                 ) : null}
-                {idx > 0 ? <Button size="small" color="error" onClick={() => setRows(rows.filter((_, i) => i !== idx))}>Remove</Button> : null}
+                {idx > 0 ? (
+                  <Button size="small" color="error" onClick={() => setRows(rows.filter((_, i) => i !== idx))} sx={{ fontWeight: 700, textTransform: "none" }}>
+                    Remove
+                  </Button>
+                ) : null}
               </Box>
             ))}
             {selected && !whole ? (
-              <Button size="small" onClick={() => setRows([...rows, emptyRow()])}>Add another room</Button>
+              <Button size="small" onClick={() => setRows([...rows, emptyRow()])} sx={{ fontWeight: 700, textTransform: "none", color: POS_BLUE }}>
+                Add another room
+              </Button>
             ) : null}
           </Grid>
           {charging === STAY_PACKAGE_CHARGING.FixedTimeSlot ? (
             <Grid item xs={12} sm={4}>
-              <TextField fullWidth size="small" type="date" label="Date" InputLabelProps={{ shrink: true }} value={date} onChange={(e) => setDate(e.target.value)}
+              <TextField
+                fullWidth
+                size="small"
+                type="date"
+                label="Date"
+                InputLabelProps={{ shrink: true }}
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                sx={formFieldControlSx}
                 helperText={windowForPackage
                   ? formatOccupation(windowForPackage.start, windowForPackage.end, { occupationMode: 2 })
-                  : (selected?.slotUsageLabel || (selected ? formatFixedSlotUsage(selected.slotStart, selected.slotEnd, selected.slotEndsNextDay) : "Uses the package times on the selected date"))} />
+                  : (selected?.slotUsageLabel || (selected ? formatFixedSlotUsage(selected.slotStart, selected.slotEnd, selected.slotEndsNextDay) : "Uses the package times on the selected date"))}
+              />
             </Grid>
           ) : null}
           {charging === STAY_PACKAGE_CHARGING.Hourly ? (
             <>
               <Grid item xs={12} sm={4}>
-                <TextField fullWidth size="small" type="datetime-local" label="Start" InputLabelProps={{ shrink: true }} value={start} onChange={(e) => setStart(e.target.value)} />
+                <TextField
+                  fullWidth
+                  size="small"
+                  type="datetime-local"
+                  label="Start"
+                  InputLabelProps={{ shrink: true }}
+                  value={start}
+                  onChange={(e) => setStart(e.target.value)}
+                  sx={formFieldControlSx}
+                />
               </Grid>
               <Grid item xs={6} sm={3}>
-                <TextField fullWidth size="small" type="number" label="Hours" value={hours} onChange={(e) => setHours(e.target.value)} inputProps={{ min: selected?.minimumHours || 1, step: 1 }} />
+                <TextField
+                  fullWidth
+                  size="small"
+                  type="number"
+                  label="Hours"
+                  value={hours}
+                  onChange={(e) => setHours(e.target.value)}
+                  inputProps={{ min: selected?.minimumHours || 1, step: 1 }}
+                  sx={formFieldControlSx}
+                />
               </Grid>
             </>
           ) : null}
           {charging === STAY_PACKAGE_CHARGING.Nightly ? (
             <>
               <Grid item xs={6} sm={3}>
-                <TextField fullWidth size="small" type="date" label="Arrival" InputLabelProps={{ shrink: true }} value={date} onChange={(e) => setDate(e.target.value)} />
+                <TextField
+                  fullWidth
+                  size="small"
+                  type="date"
+                  label="Arrival"
+                  InputLabelProps={{ shrink: true }}
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  sx={formFieldControlSx}
+                />
               </Grid>
               <Grid item xs={6} sm={3}>
-                <TextField fullWidth size="small" type="date" label="Departure" InputLabelProps={{ shrink: true }} value={departure} onChange={(e) => setDeparture(e.target.value)}
-                  helperText={selected ? `Occupied ${String(selected.checkInTime || "14:00").slice(0, 5)}–${String(selected.checkOutTime || "11:00").slice(0, 5)}` : " "} />
+                <TextField
+                  fullWidth
+                  size="small"
+                  type="date"
+                  label="Departure"
+                  InputLabelProps={{ shrink: true }}
+                  value={departure}
+                  onChange={(e) => setDeparture(e.target.value)}
+                  sx={formFieldControlSx}
+                  helperText={selected ? `Occupied ${String(selected.checkInTime || "14:00").slice(0, 5)}–${String(selected.checkOutTime || "11:00").slice(0, 5)}` : " "}
+                />
               </Grid>
             </>
           ) : null}
         </Grid>
         {selected ? (
-          <Alert severity="info" sx={{ mt: 2 }}>
+          <Alert severity="info" sx={{ mt: 2, borderRadius: 2.5, fontWeight: 600 }}>
             {selected.name}. Price is {stayPackagePriceLabel(selected)}
             {selected.mealPlanName ? `. Meals: ${selected.mealPlanName}` : ""}.
             {whole ? " This package takes every room at the property." : " Each room keeps the package selected on its own row."}
           </Alert>
         ) : null}
-        <Box display="flex" gap={1} sx={{ mt: 2 }}>
-          <Button variant="contained" onClick={calculate} disabled={loading}>{loading ? "Calculating…" : "Calculate quote"}</Button>
-          {print && quote ? <Button variant="outlined" startIcon={<PrintIcon />} onClick={() => window.print()}>Print</Button> : null}
-          {quote && canCreateBooking ? (
-            <Button variant="outlined" color="success" startIcon={<EventAvailableIcon />} onClick={transferToBooking}>Create booking</Button>
+        <Stack direction={{ xs: "column", sm: "row" }} spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 2.5 }}>
+          <Button
+            variant="contained"
+            onClick={calculate}
+            disabled={loading}
+            sx={posPrimaryButtonSx}
+            startIcon={loading ? <CircularProgress size={18} color="inherit" /> : null}
+          >
+            {loading ? "Calculating…" : "Calculate quote"}
+          </Button>
+          {print && quote ? (
+            <Button variant="outlined" startIcon={<PrintIcon />} onClick={() => window.print()} sx={posOutlinedButtonSx}>
+              Print
+            </Button>
           ) : null}
-        </Box>
+          {quote && canCreateBooking ? (
+            <Button
+              variant="outlined"
+              startIcon={<EventAvailableIcon />}
+              onClick={transferToBooking}
+              sx={{
+                ...posOutlinedButtonSx,
+                borderColor: "#86EFAC",
+                color: "#15803D",
+                "&:hover": { borderColor: "#4ADE80", bgcolor: "#F0FDF4" },
+              }}
+            >
+              Create booking
+            </Button>
+          ) : null}
+        </Stack>
         {quote ? (
-          <Box sx={{ mt: 2 }}>
-            <Typography variant="body2">{pick(quote, "packageName", "PackageName")} · {pick(quote, "priceBasis", "PriceBasis")}</Typography>
-            <Typography variant="h6">{money(pick(quote, "total", "Total"))}</Typography>
+          <Box sx={{ ...posPanelSx, mt: 2.5, p: 2, bgcolor: "#F8FAFC" }}>
+            <Typography variant="body2" sx={{ color: POS_MUTED, fontWeight: 700 }}>
+              {pick(quote, "packageName", "PackageName")} · {pick(quote, "priceBasis", "PriceBasis")}
+            </Typography>
+            <Typography variant="h4" sx={{ fontWeight: 800, color: POS_INK, mt: 0.5, letterSpacing: -0.3 }}>
+              {money(pick(quote, "total", "Total"))}
+            </Typography>
+            <Divider sx={{ my: 2, borderColor: "#E2E8F0" }} />
             {(pick(quote, "lines", "Lines") || []).map((line, i) => (
-              <Box key={i} sx={{ mb: 1 }}>
-                <Typography variant="body2" color="text.secondary">
+              <Box key={i} sx={{ mb: 1.5 }}>
+                <Typography variant="body2" sx={{ fontWeight: 600, color: POS_INK }}>
                   {line.description || line.Description} · {money(line.lineTotal ?? line.LineTotal)}
                 </Typography>
                 <IncludedMealsPanel

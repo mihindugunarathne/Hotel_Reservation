@@ -1,25 +1,44 @@
 import React, { useEffect, useState } from "react";
-import styles from "@/styles/PageTitle.module.css";
 import Link from "next/link";
-import Grid from "@mui/material/Grid";
-import Table from "@mui/material/Table";
-import TableBody from "@mui/material/TableBody";
-import TableCell from "@mui/material/TableCell";
-import TableContainer from "@mui/material/TableContainer";
-import TableHead from "@mui/material/TableHead";
-import TableRow from "@mui/material/TableRow";
-import Paper from "@mui/material/Paper";
-import { Button, Chip, FormControl, InputLabel, MenuItem, Pagination, Select, Typography } from "@mui/material";
+import {
+  Box,
+  Button,
+  Chip,
+  CircularProgress,
+  FormControl,
+  InputLabel,
+  MenuItem,
+  Select,
+  Stack,
+  Table,
+  TableBody,
+  TableCell,
+  TableContainer,
+  TableHead,
+  TableRow,
+  TextField,
+  Typography,
+  InputAdornment,
+} from "@mui/material";
 import QrCode2Icon from "@mui/icons-material/QrCode2";
+import SearchIcon from "@mui/icons-material/Search";
 import { ToastContainer } from "react-toastify";
 import DeleteConfirmationById from "@/components/UIElements/Modal/DeleteConfirmationById";
-import { Search, StyledInputBase } from "@/styles/main/search-styles";
 import usePaginatedFetch from "@/components/hooks/usePaginatedFetch";
 import IsPermissionEnabled from "@/components/utils/IsPermissionEnabled";
 import AccessDenied from "@/components/UIElements/Permission/AccessDenied";
+import HotelOperationsPageHeader from "@/components/hotel-reservation/HotelOperationsPageHeader";
+import HotelOperationsTablePagination from "@/components/hotel-reservation/HotelOperationsTablePagination";
 import { CATEGORY } from "@/utils/hotel-reservation/constants";
 import BASE_URL from "Base/api";
 import { formatAccommodationUnitTableCell } from "@/utils/hotel-reservation/formatAccommodationUnit";
+import {
+  POS_BLUE,
+  POS_MUTED,
+  posOutlinedButtonSx,
+  posSearchFieldSx,
+  posTableCardSx,
+} from "@/utils/hotel-reservation/posTheme";
 import AddPhysicalRoom from "./create";
 import EditPhysicalRoom from "./edit";
 import RoomMenuQrDialog from "@/components/hotel-reservation/RoomMenuQrDialog";
@@ -42,12 +61,13 @@ export default function HotelReservationPhysicalRoomList() {
     setPageSize,
     setExtraQuery,
     fetchData: fetchList,
+    loading,
   } = usePaginatedFetch(
     "HotelReservationPhysicalRoom/GetAllPhysicalRoomPaged",
     "",
     10,
     false,
-    false
+    false,
   );
 
   useEffect(() => {
@@ -73,34 +93,60 @@ export default function HotelReservationPhysicalRoomList() {
 
   if (!navigate) return <AccessDenied />;
 
-  const pageCount = Math.max(1, Math.ceil((totalCount || 0) / pageSize));
+  const onPageChange = (p) => {
+    setPage(p);
+    fetchList(p, search, pageSize);
+  };
+
+  const onPageSizeChange = (size) => {
+    setPageSize(size);
+    setPage(1);
+    fetchList(1, search, size);
+  };
 
   return (
     <>
       <ToastContainer />
-      <div className={styles.pageTitle}>
-        <h1>Rooms</h1>
-        <ul>
-          <li><Link href="/hotel-reservation/dashboard/">Hotel Reservation</Link></li>
-          <li>Rooms</li>
-        </ul>
-      </div>
-      <Grid container rowSpacing={1} columnSpacing={{ xs: 1, sm: 1, md: 1, lg: 1, xl: 2 }}>
-        <Grid item xs={12} lg={4}>
-          <Search className="search-form">
-            <StyledInputBase
-              placeholder="Search room no, floor, property…"
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                fetchList(1, e.target.value, pageSize);
-                setPage(1);
-              }}
-            />
-          </Search>
-        </Grid>
-        <Grid item xs={12} lg={4}>
-          <FormControl fullWidth size="small">
+      <HotelOperationsPageHeader
+        title="Rooms"
+        subtitle="Physical rooms and QR menus"
+        actions={create ? (
+          <AddPhysicalRoom
+            fetchItems={() => fetchList(page, search, pageSize)}
+            propertyOptions={properties}
+            roomTypeOptions={roomTypes}
+            triggerVariant="outlined"
+          />
+        ) : null}
+      />
+
+      <Stack spacing={2}>
+        <Stack direction={{ xs: "column", md: "row" }} spacing={1.5}>
+          <TextField
+            fullWidth
+            placeholder="Search room no, floor, property…"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+              fetchList(1, e.target.value, pageSize);
+            }}
+            sx={posSearchFieldSx}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon sx={{ color: POS_MUTED, fontSize: 22 }} />
+                </InputAdornment>
+              ),
+            }}
+          />
+          <FormControl
+            size="small"
+            sx={{
+              minWidth: { xs: "100%", md: 220 },
+              "& .MuiOutlinedInput-root": { borderRadius: 2.5, minHeight: 48, bgcolor: "#fff", fontWeight: 600 },
+            }}
+          >
             <InputLabel>Property</InputLabel>
             <Select value={propertyFilter} label="Property" onChange={(e) => setPropertyFilter(e.target.value)}>
               <MenuItem value="">All properties</MenuItem>
@@ -109,19 +155,11 @@ export default function HotelReservationPhysicalRoomList() {
               ))}
             </Select>
           </FormControl>
-        </Grid>
-        <Grid item xs={12} lg={4} mb={1} display="flex" justifyContent="end">
-          {create ? (
-            <AddPhysicalRoom
-              fetchItems={() => fetchList(page, search, pageSize)}
-              propertyOptions={properties}
-              roomTypeOptions={roomTypes}
-            />
-          ) : null}
-        </Grid>
-        <Grid item xs={12}>
-          <TableContainer component={Paper}>
-            <Table className="dark-table">
+        </Stack>
+
+        <Box sx={posTableCardSx}>
+          <TableContainer>
+            <Table size="medium">
               <TableHead>
                 <TableRow>
                   <TableCell>#</TableCell>
@@ -137,63 +175,91 @@ export default function HotelReservationPhysicalRoomList() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {!list?.length ? (
+                {loading && !list?.length ? (
                   <TableRow>
-                    <TableCell colSpan={10}><Typography color="error">No rooms</Typography></TableCell>
+                    <TableCell colSpan={10}>
+                      <Stack direction="row" justifyContent="center" py={4}>
+                        <CircularProgress size={32} sx={{ color: POS_BLUE }} />
+                      </Stack>
+                    </TableCell>
+                  </TableRow>
+                ) : !list?.length ? (
+                  <TableRow>
+                    <TableCell colSpan={10}>
+                      <Typography sx={{ color: POS_MUTED, fontWeight: 600, py: 3, textAlign: "center" }}>
+                        No rooms match your search.
+                      </Typography>
+                    </TableCell>
                   </TableRow>
                 ) : (
                   list.map((item, i) => (
-                    <TableRow key={item.id}>
-                      <TableCell>{(page - 1) * pageSize + i + 1}</TableCell>
-                      <TableCell>{item.roomNumber}</TableCell>
+                    <TableRow key={item.id} hover sx={{ "&:hover": { bgcolor: "#F8FAFC" } }}>
+                      <TableCell sx={{ fontWeight: 700, color: POS_MUTED }}>{(page - 1) * pageSize + i + 1}</TableCell>
+                      <TableCell sx={{ fontWeight: 800 }}>{item.roomNumber}</TableCell>
                       <TableCell>
-                        <Link href={`/hotel-reservation/properties/edit/?id=${item.propertyId}`}>{item.propertyName}</Link>
+                        <Link
+                          href={`/hotel-reservation/properties/edit/?id=${item.propertyId}`}
+                          style={{ color: POS_BLUE, fontWeight: 700, textDecoration: "none" }}
+                        >
+                          {item.propertyName}
+                        </Link>
                       </TableCell>
-                      <TableCell>
-                        {formatAccommodationUnitTableCell(item.accommodationUnitName, item.accommodationUnitTypeName)}
-                      </TableCell>
-                      <TableCell>{item.roomTypeName}</TableCell>
+                      <TableCell>{formatAccommodationUnitTableCell(item.accommodationUnitName, item.accommodationUnitTypeName)}</TableCell>
+                      <TableCell sx={{ fontWeight: 600 }}>{item.roomTypeName}</TableCell>
                       <TableCell>{item.floor || "—"}</TableCell>
                       <TableCell>
                         <Typography variant="body2" noWrap title={item.amenityLabel || ""} sx={{ maxWidth: 180 }}>
                           {item.amenityLabel || "—"}
                         </Typography>
                       </TableCell>
-                      <TableCell>{item.maxOccupancy ?? "—"}</TableCell>
+                      <TableCell sx={{ fontWeight: 600 }}>{item.maxOccupancy ?? "—"}</TableCell>
                       <TableCell>
-                        <Chip size="small" label={item.isActive ? "Yes" : "No"} color={item.isActive ? "success" : "default"} />
+                        <Chip
+                          size="small"
+                          label={item.isActive ? "Yes" : "No"}
+                          sx={{
+                            fontWeight: 800,
+                            borderRadius: 1.5,
+                            bgcolor: item.isActive ? "#DCFCE7" : "#F1F5F9",
+                            color: item.isActive ? "#15803D" : POS_MUTED,
+                          }}
+                        />
                       </TableCell>
                       <TableCell align="right">
-                        {navigate ? (
-                          <Button
-                            size="small"
-                            startIcon={<QrCode2Icon />}
-                            onClick={() =>
-                              setQrRoom({
-                                id: item.id,
-                                roomNumber: item.roomNumber,
-                                propertyName: item.propertyName,
-                              })
-                            }
-                          >
-                            QR menu
-                          </Button>
-                        ) : null}
-                        {update ? (
-                          <EditPhysicalRoom
-                            item={item}
-                            fetchItems={() => fetchList(page, search, pageSize)}
-                            roomTypeOptions={roomTypes}
-                            propertyOptions={properties}
-                          />
-                        ) : null}
-                        {remove ? (
-                          <DeleteConfirmationById
-                            id={item.id}
-                            controller="HotelReservationPhysicalRoom/DeletePhysicalRoom"
-                            fetchItems={() => fetchList(page, search, pageSize)}
-                          />
-                        ) : null}
+                        <Stack direction="row" spacing={0.5} justifyContent="flex-end" alignItems="center" flexWrap="nowrap">
+                          {navigate ? (
+                            <Button
+                              size="small"
+                              startIcon={<QrCode2Icon />}
+                              onClick={() =>
+                                setQrRoom({
+                                  id: item.id,
+                                  roomNumber: item.roomNumber,
+                                  propertyName: item.propertyName,
+                                })
+                              }
+                              sx={{ ...posOutlinedButtonSx, minHeight: 40, px: 1.25, fontSize: 13 }}
+                            >
+                              QR menu
+                            </Button>
+                          ) : null}
+                          {update ? (
+                            <EditPhysicalRoom
+                              item={item}
+                              fetchItems={() => fetchList(page, search, pageSize)}
+                              roomTypeOptions={roomTypes}
+                              propertyOptions={properties}
+                              touchTargets
+                            />
+                          ) : null}
+                          {remove ? (
+                            <DeleteConfirmationById
+                              id={item.id}
+                              controller="HotelReservationPhysicalRoom/DeletePhysicalRoom"
+                              fetchItems={() => fetchList(page, search, pageSize)}
+                            />
+                          ) : null}
+                        </Stack>
                       </TableCell>
                     </TableRow>
                   ))
@@ -201,19 +267,17 @@ export default function HotelReservationPhysicalRoomList() {
               </TableBody>
             </Table>
           </TableContainer>
-          {totalCount > pageSize ? (
-            <Pagination
-              sx={{ mt: 2, display: "flex", justifyContent: "center" }}
-              count={pageCount}
-              page={page}
-              onChange={(_, p) => {
-                setPage(p);
-                fetchList(p, search, pageSize);
-              }}
-            />
-          ) : null}
-        </Grid>
-      </Grid>
+        </Box>
+
+        <HotelOperationsTablePagination
+          page={page}
+          pageSize={pageSize}
+          totalCount={totalCount}
+          onPageChange={onPageChange}
+          onPageSizeChange={onPageSizeChange}
+        />
+      </Stack>
+
       <RoomMenuQrDialog
         open={!!qrRoom}
         onClose={() => setQrRoom(null)}

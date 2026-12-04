@@ -19,6 +19,9 @@ import useApi from "@/components/utils/useApi";
 import { getEventTimeSelectOptions, normalizeEventTime } from "@/components/Photography/eventTimeOptions";
 import { formatCurrency } from "@/components/utils/formatHelper";
 import ReservationPackagesEditor from "@/pages/photography/shared/ReservationPackagesEditor";
+import QuotationItemsEditor, {
+  emptyQuotationItem,
+} from "@/pages/photography/quotations/QuotationItemsEditor";
 import {
   isPackageConfirmationLocked,
   normalizePackageLine,
@@ -76,9 +79,11 @@ export default function AddReservationQuotationDialog({
   const [catalogPackages, setCatalogPackages] = useState([]);
   const [categories, setCategories] = useState([]);
   const [lines, setLines] = useState([]);
+  const [quotationItems, setQuotationItems] = useState([]);
   const [quotationId, setQuotationId] = useState(null);
   const [quotationNo, setQuotationNo] = useState("");
   const [removeIndex, setRemoveIndex] = useState(null);
+  const [invalidItemIndexes, setInvalidItemIndexes] = useState([]);
   const [form, setForm] = useState({
     customerName: "",
     customerMobileNo: "",
@@ -125,6 +130,8 @@ export default function AddReservationQuotationDialog({
       setQuotationId(null);
       setQuotationNo("");
       setLines([]);
+      setQuotationItems([]);
+      setInvalidItemIndexes([]);
       try {
         const token = localStorage.getItem("token");
         const headers = { Authorization: `Bearer ${token}` };
@@ -207,10 +214,27 @@ export default function AddReservationQuotationDialog({
             const packages = result.packages || result.Packages || [];
             setLines(Array.isArray(packages) ? packages.map(normalizePackageLine) : []);
           }
+          setQuotationItems(
+            (existing.quotationItems || existing.QuotationItems || []).map((item) => ({
+              id: item.id ?? item.Id ?? null,
+              itemId: item.itemId ?? item.ItemId ?? null,
+              itemName: item.itemName || item.ItemName || "",
+              unitPrice: item.unitPrice ?? item.UnitPrice ?? "",
+              qty: item.qty ?? item.Qty ?? 1,
+              confirmationStatus: Number(
+                item.confirmationStatus ?? item.ConfirmationStatus ?? 1
+              ),
+              confirmationStatusName:
+                item.confirmationStatusName ||
+                item.ConfirmationStatusName ||
+                "Pending",
+            }))
+          );
         } else {
           const result = pkgData?.result ?? pkgData?.Result ?? {};
           const packages = result.packages || result.Packages || [];
           setLines(Array.isArray(packages) ? packages.map(normalizePackageLine) : []);
+          setQuotationItems([]);
         }
       } catch {
         if (!cancelled) toast.error("Failed to load reservation quotation");
@@ -244,6 +268,47 @@ export default function AddReservationQuotationDialog({
     [lines]
   );
 
+  const isItemConfirmedLocal = (item) =>
+    Number(item?.confirmationStatus) === 2 ||
+    String(item?.confirmationStatusName || "")
+      .toLowerCase()
+      .replace(/[\s_-]/g, "")
+      .includes("confirm");
+
+  const pendingItemsSubTotal = useMemo(
+    () =>
+      quotationItems
+        .filter((item) => !isItemConfirmedLocal(item))
+        .reduce(
+          (sum, item) => sum + (Number(item.unitPrice) || 0) * (Number(item.qty) || 0),
+          0
+        ),
+    [quotationItems]
+  );
+
+  const confirmedItemsSubTotal = useMemo(
+    () =>
+      quotationItems
+        .filter((item) => isItemConfirmedLocal(item))
+        .reduce(
+          (sum, item) => sum + (Number(item.unitPrice) || 0) * (Number(item.qty) || 0),
+          0
+        ),
+    [quotationItems]
+  );
+
+  const buildItemsPayload = () =>
+    quotationItems
+      .filter((item) => String(item.itemName || "").trim())
+      .map((item, idx) => ({
+        Id: item.id || null,
+        ItemId: item.itemId || null,
+        ItemName: String(item.itemName).trim(),
+        UnitPrice: Math.max(0, Number(item.unitPrice) || 0),
+        Qty: Math.max(1, Number(item.qty) || 1),
+        DisplayOrder: idx + 1,
+      }));
+
   const handleClose = () => {
     if (saving) return;
     onClose?.();
@@ -275,6 +340,7 @@ export default function AddReservationQuotationDialog({
   };
 
   const validate = () => {
+    setInvalidItemIndexes([]);
     if (!companyId) {
       toast.error("Select a company first");
       return false;
@@ -288,8 +354,27 @@ export default function AddReservationQuotationDialog({
       return false;
     }
     const packageLines = buildLinesPayload();
-    if (!packageLines.length) {
-      toast.error("Add at least one package");
+    const itemLines = buildItemsPayload();
+    if (!packageLines.length && !itemLines.length) {
+      toast.error("Add at least one package or item");
+      return false;
+    }
+
+    const badItems = [];
+    quotationItems.forEach((item, idx) => {
+      const name = String(item.itemName || "").trim();
+      if (!name && !item.unitPrice && Number(item.qty) === 1) return;
+      const qty = Number(item.qty);
+      const price = Number(item.unitPrice);
+      if (!name || !(qty >= 1) || Number.isNaN(price) || price < 0) {
+        badItems.push(idx);
+      }
+    });
+    if (badItems.length) {
+      setInvalidItemIndexes(badItems);
+      toast.error(
+        "Each item needs a name, quantity of at least 1, and unit price of 0 or more"
+      );
       return false;
     }
     return true;
@@ -305,6 +390,7 @@ export default function AddReservationQuotationDialog({
     };
 
     const packageLines = buildLinesPayload();
+    const itemLines = buildItemsPayload();
     const basePayload = {
       ReservationId: Number(reservationId),
       EventType: Number(form.eventType) || 1,
@@ -317,13 +403,15 @@ export default function AddReservationQuotationDialog({
       TransportationCost: 0,
       DiscountAmount: 0,
       Lines: packageLines,
+      QuotationItems: itemLines,
       AddOns: [],
     };
 
     try {
       let data;
       if (isEditMode) {
-        const res = await fetch(`${BASE_URL}/PhotographyQuotation/AddPackagesToQuotation`, {
+        // UpdateQuotation keeps approved packages locked and persists standalone items.
+        const res = await fetch(`${BASE_URL}/PhotographyQuotation/UpdateQuotation`, {
           method: "POST",
           headers,
           body: JSON.stringify({ ...basePayload, Id: Number(quotationId) }),
@@ -352,7 +440,7 @@ export default function AddReservationQuotationDialog({
         data.message ||
           data.Message ||
           (isEditMode
-            ? "Packages saved. New packages are Pending."
+            ? "Quotation saved. New packages are Pending."
             : "Quotation created as Pending")
       );
       onCreated?.();
@@ -393,8 +481,8 @@ export default function AddReservationQuotationDialog({
             {isEditMode ? (
               <Grid item xs={12}>
                 <Typography variant="body2" color="text.secondary">
-                  Approved packages are locked. Add new packages — they save as Pending on this
-                  quotation for the payment handler to approve.
+                  Approved packages and confirmed items are locked. New packages and items save as
+                  Pending for the payment handler to approve.
                 </Typography>
               </Grid>
             ) : null}
@@ -531,12 +619,28 @@ export default function AddReservationQuotationDialog({
             </Grid>
 
             <Grid item xs={12}>
+              <Divider sx={{ my: 1 }} />
+              <QuotationItemsEditor
+                items={quotationItems}
+                setItems={setQuotationItems}
+                onAdd={() => setQuotationItems((prev) => [...prev, emptyQuotationItem()])}
+                invalidIndexes={invalidItemIndexes}
+                onValidityChange={(idx, isValid) => {
+                  if (isValid) {
+                    setInvalidItemIndexes((prev) => prev.filter((i) => i !== idx));
+                  }
+                }}
+              />
+            </Grid>
+
+            <Grid item xs={12}>
               <Box display="flex" justifyContent="flex-end" gap={2} flexWrap="wrap">
                 <Typography variant="body2" color="text.secondary">
-                  Pending: {formatCurrency(pendingSubTotal)}
+                  Pending: {formatCurrency(pendingSubTotal + pendingItemsSubTotal)}
                 </Typography>
                 <Typography variant="body2" fontWeight={600}>
-                  Approved (invoice): {formatCurrency(approvedSubTotal)}
+                  Approved (invoice):{" "}
+                  {formatCurrency(approvedSubTotal + confirmedItemsSubTotal)}
                 </Typography>
               </Box>
             </Grid>
@@ -555,7 +659,7 @@ export default function AddReservationQuotationDialog({
           {saving
             ? "Saving..."
             : isEditMode
-              ? "Save Pending Packages"
+              ? "Save Quotation"
               : "Save as Pending"}
         </Button>
       </DialogActions>

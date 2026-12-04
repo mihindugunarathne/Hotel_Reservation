@@ -39,20 +39,23 @@ export default function DeleteConfirmationById({ id, controller, fetchItems, ope
         Authorization: `Bearer ${token}`,
       },
     })
-      .then((response) => response.json())
-      .then((data) => {
-        const sc = data.statusCode ?? data.StatusCode;
-        const msg = data.message ?? data.Message ?? "";
-        const ok = sc === 200 || sc === "SUCCESS" || sc === 1;
-        if (ok) {
-          toast.success(msg || "Deleted successfully!");
-          fetchItems?.();
-          handleClose();
-        } else {
-          toast.error(msg || "Failed to delete the item.");
+      .then((response) => {
+        // response.ok is true for any success status (like 200 or 204)
+        if (!response.ok) {
+          // If the server sent an error, try to parse it for a message
+          return response.json().then(errData => {
+            throw new Error(errData.message || "Failed to delete the item.");
+          });
         }
+        // If successful, we don't need to read the body, just proceed.
+      })
+      .then(() => {
+        toast.success("Deleted successfully!");
+        fetchItems(); // Refresh the list
+        handleClose(); // Close the modal
       })
       .catch((error) => {
+        // This will catch any network errors or errors thrown above
         toast.error(error.message || "An error occurred.");
       });
   };

@@ -217,74 +217,9 @@ export default function TaskBoard() {
     return { Pending: 1, InProgress: 2, Hold: 3, Completed: 4 }[value] ?? value;
   };
 
-  const sortOrderOf = (task) =>
-    Number(task?.sortOrder ?? task?.SortOrder ?? Number.MAX_SAFE_INTEGER);
-
-  const reservationIdOf = (task) =>
-    Number(task?.reservationId ?? task?.ReservationId ?? 0);
-
-  const eventKeyOf = (task) =>
-    task?.reservationEventId ??
-    task?.ReservationEventId ??
-    task?.eventType ??
-    task?.EventType ??
-    "";
-
-  const reservationKeyOf = (task) =>
-    `${reservationIdOf(task)}:${eventKeyOf(task)}`;
-
-  const blocksNextOf = (task) => {
-    const value = task?.blocksNext ?? task?.BlocksNext;
-    return value !== false;
-  };
-
-  const findLocalBlocker = (task) => {
-    if (!task) return null;
-    const status = statusIdOf(task.status ?? task.Status ?? task.statusName ?? task.StatusName);
-    // Already started/completed work is not re-gated locally.
-    if (status === 2 || status === 4) return null;
-
-    const resId = reservationIdOf(task);
-    // Never cross-link reservations — each reservation's assigned tasks sequence alone.
-    if (!resId) return null;
-
-    const myOrder = sortOrderOf(task);
-    const myId = task.id ?? task.Id;
-    const myEvent = eventKeyOf(task);
-    const earlier = allBoardTasks
-      .filter((t) => reservationIdOf(t) === resId && (t.id ?? t.Id) !== myId)
-      .filter((t) => {
-        const otherEvent = eventKeyOf(t);
-        if (myEvent !== "" && otherEvent !== "") {
-          return String(otherEvent) === String(myEvent);
-        }
-        return true;
-      })
-      .filter((t) => sortOrderOf(t) < myOrder)
-      .sort((a, b) => sortOrderOf(a) - sortOrderOf(b) || (a.id ?? 0) - (b.id ?? 0));
-
-    if (!earlier.length) return null;
-
-    const isIncomplete = (t) => statusIdOf(t.status ?? t.Status ?? t.statusName ?? t.StatusName) !== 4;
-
-    // Among assigned tasks on THIS reservation only:
-    // if task1 was never assigned here, task2 is first and is not locked.
-    // if task2 is assigned and incomplete, task3 stays locked until task2 is completed.
-    const blocking = [...earlier].reverse().find((t) => blocksNextOf(t) && isIncomplete(t));
-    if (blocking) return blocking;
-
-    if (earlier.every((t) => !blocksNextOf(t))) {
-      return [...earlier].reverse().find(isIncomplete) || null;
-    }
-
-    return null;
-  };
-
-  const isTaskBlocked = (task) => {
-    if (!task) return false;
-    if (task.isBlocked || task.IsBlocked) return true;
-    return !!findLocalBlocker(task);
-  };
+  // Lock state comes only from the backend (order + BlocksNext), scoped per reservation.
+  // Never recompute locally — tasks from different reservations must not affect each other.
+  const isTaskBlocked = (task) => !!(task?.isBlocked || task?.IsBlocked);
 
   const blockedReasonOf = (task) => {
     if (task?.blockedReason || task?.BlockedReason) {
@@ -292,11 +227,6 @@ export default function TaskBoard() {
     }
     const named = task?.blockedByTaskName || task?.BlockedByTaskName;
     if (named) return `Complete "${named}" first`;
-    const local = findLocalBlocker(task);
-    if (local) {
-      const name = local.taskName || local.TaskName || "the previous task";
-      return `Complete "${name}" (order ${sortOrderOf(local)}) before starting this task.`;
-    }
     return "Waiting for the previous task to be completed";
   };
 

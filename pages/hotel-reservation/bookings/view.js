@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
-import styles from "@/styles/PageTitle.module.css";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import HotelOperationsPageHeader from "@/components/hotel-reservation/HotelOperationsPageHeader";
 import {
   Alert,
   Avatar,
@@ -73,6 +74,13 @@ import GuestStayAccessPanel from "@/components/hotel-reservation/GuestStayAccess
 import { bookingMealSummary, roomMealSummary } from "@/utils/hotel-reservation/mealSummary";
 import IncludedMealsPanel from "@/components/hotel-reservation/IncludedMealsPanel";
 import { panelSx, sectionCardSx } from "@/utils/hotel-reservation/panelSx";
+import {
+  POS_BLUE,
+  POS_MUTED,
+  posOutlinedButtonSx,
+  posPanelSx,
+  posPrimaryButtonSx,
+} from "@/utils/hotel-reservation/posTheme";
 
 function guestInitials(name) {
   if (!name) return "?";
@@ -83,7 +91,7 @@ function guestInitials(name) {
 
 function InfoSection({ title, children, sx }) {
   return (
-    <Paper variant="outlined" sx={{ ...sectionCardSx, ...sx }}>
+    <Paper variant="outlined" sx={{ ...sectionCardSx, ...posPanelSx, ...sx }}>
       <Typography variant="overline" color="text.secondary" fontWeight={600} sx={{ letterSpacing: 0.6, lineHeight: 1.4 }}>
         {title}
       </Typography>
@@ -246,7 +254,7 @@ export default function HotelReservationBookingWorkspace() {
   if (permissionsLoading || loading) {
     return (
       <Box display="flex" justifyContent="center" py={8}>
-        <CircularProgress />
+        <CircularProgress sx={{ color: POS_BLUE }} />
       </Box>
     );
   }
@@ -459,15 +467,43 @@ export default function HotelReservationBookingWorkspace() {
   return (
     <>
       <ToastContainer />
-      <div className={styles.pageTitle}>
-        <h1>{guestName}</h1>
-        <ul>
-          <li><Link href="/hotel-reservation/bookings/">Bookings</Link></li>
-          <li>{bookingNo}</li>
-        </ul>
-      </div>
+      <Stack direction="row" alignItems="center" spacing={1} sx={{ mb: 1.5 }}>
+        <IconButton
+          component={Link}
+          href="/hotel-reservation/bookings/"
+          aria-label="Back to bookings"
+          sx={{
+            bgcolor: "#fff",
+            borderRadius: 2,
+            border: "1px solid #E2E8F0",
+            boxShadow: "0 1px 4px rgba(15,23,42,0.06)",
+            width: 48,
+            height: 48,
+          }}
+        >
+          <ArrowBackIcon />
+        </IconButton>
+        <Typography variant="body2" sx={{ color: POS_MUTED, fontWeight: 700 }}>
+          Bookings list
+        </Typography>
+      </Stack>
 
-      <Paper sx={{ ...panelSx, mb: 2.5 }}>
+      <HotelOperationsPageHeader
+        title={guestName}
+        subtitle={bookingNo}
+        actions={canEditStay ? (
+          <Button
+            component={Link}
+            href={`/hotel-reservation/bookings/edit/?id=${id}`}
+            variant="outlined"
+            sx={posOutlinedButtonSx}
+          >
+            Edit booking
+          </Button>
+        ) : null}
+      />
+
+      <Paper sx={{ ...panelSx, ...posPanelSx, mb: 2.5 }}>
         <Stack
           direction={{ xs: "column", md: "row" }}
           justifyContent="space-between"
@@ -475,7 +511,7 @@ export default function HotelReservationBookingWorkspace() {
           spacing={2}
         >
           <Stack direction="row" spacing={2} alignItems="flex-start" sx={{ flex: 1, minWidth: 0 }}>
-            <Avatar sx={{ width: 56, height: 56, fontWeight: 700, bgcolor: "primary.main" }}>
+            <Avatar sx={{ width: 56, height: 56, fontWeight: 800, bgcolor: POS_BLUE }}>
               {guestInitials(guestName)}
             </Avatar>
             <Box sx={{ minWidth: 0 }}>
@@ -577,7 +613,6 @@ export default function HotelReservationBookingWorkspace() {
               key={a.key}
               size="medium"
               variant="contained"
-              color="primary"
               disabled={a.disabled}
               onClick={() => {
                 if (a.dialog === "checkin") {
@@ -591,17 +626,20 @@ export default function HotelReservationBookingWorkspace() {
                 setActionReason("");
                 setActionOpen(a);
               }}
+              sx={posPrimaryButtonSx}
             >
               {a.label}
             </Button>
           ))}
-          {canEditStay ? (
-            <Button component={Link} href={`/hotel-reservation/bookings/edit/?id=${id}`} variant="outlined" size="medium">
-              Edit booking
-            </Button>
-          ) : null}
           {closed ? (
-            <Button size="medium" variant="text" onClick={() => setTab(1)}>Receipts & charges</Button>
+            <Button
+              size="medium"
+              variant="outlined"
+              onClick={() => setTab(1)}
+              sx={posOutlinedButtonSx}
+            >
+              Receipts &amp; charges
+            </Button>
           ) : null}
           <IconButton aria-label="More actions" onClick={(e) => setMoreMenuAnchor(e.currentTarget)}>
             <MoreVertIcon />
@@ -625,18 +663,24 @@ export default function HotelReservationBookingWorkspace() {
         </Stack>
       </Paper>
 
-      <Paper sx={{ ...panelSx, p: 0, overflow: "hidden" }}>
+      <Paper sx={{ ...panelSx, ...posPanelSx, p: 0, overflow: "hidden" }}>
         <Tabs
           value={tab}
           onChange={(_, v) => setTab(v)}
           variant="scrollable"
           scrollButtons="auto"
-          sx={{ px: 1.5, borderBottom: 1, borderColor: "divider" }}
+          sx={{
+            px: 1.5,
+            borderBottom: 1,
+            borderColor: "divider",
+            "& .MuiTab-root.Mui-selected": { color: POS_BLUE, fontWeight: 800 },
+            "& .MuiTabs-indicator": { bgcolor: POS_BLUE, height: 3, borderRadius: "3px 3px 0 0" },
+          }}
         >
-          <Tab label="Overview" sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }} />
-          <Tab label="Charges & payments" sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }} />
-          <Tab label="Rooms (advanced)" sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }} />
-          <Tab label="Notes & activity" sx={{ textTransform: "none", fontWeight: 600, minHeight: 48 }} />
+          <Tab label="Overview" sx={{ textTransform: "none", fontWeight: 700, minHeight: 48 }} />
+          <Tab label="Charges & payments" sx={{ textTransform: "none", fontWeight: 700, minHeight: 48 }} />
+          <Tab label="Rooms (advanced)" sx={{ textTransform: "none", fontWeight: 700, minHeight: 48 }} />
+          <Tab label="Notes & activity" sx={{ textTransform: "none", fontWeight: 700, minHeight: 48 }} />
         </Tabs>
         <Box sx={{ px: 2.5, py: 2.5 }}>
           {tab === 0 && (
